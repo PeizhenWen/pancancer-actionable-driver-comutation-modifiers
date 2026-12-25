@@ -1,0 +1,42 @@
+{
+  "total_files": 7,
+  "code_files": 5,
+  "results_files": 2,
+  "files": [
+    {
+      "path": "code/01_download_full_data.py",
+      "bytes": 24989,
+      "sha256": "83a5be3dcfd66af25695af2038402fac3d35e4b8eff1378ae364548a31f822f6"
+    },
+    {
+      "path": "code/02_analyze_p17.py",
+      "bytes": 147626,
+      "sha256": "038e91f4c2ac3973f3f720578d7f5bde05fdda3498c245b9edddee2d9808bfad"
+    },
+    {
+      "path": "code/02b_r_p17_verify.R",
+      "bytes": 20036,
+      "sha256": "cb2d65fa646c4bffd726041be4df11cc103e89620f9d660853d5eb3f78ca90f5"
+    },
+    {
+      "path": "code/02c_merge_r_parity.py",
+      "bytes": 8984,
+      "sha256": "8ee48391af29eb701657d73c61347723556ae600d48908483cbbc0a45a8e9b45"
+    },
+    {
+      "path": "code/04_make_figures.py",
+      "bytes": 37959,
+      "sha256": "a5104ba8a0722bd08df3f2c0689d51846baf0cc1ef2b96d80b6aa8c2db5b77e4"
+    },
+    {
+      "path": "results/master_results.json",
+      "bytes": 325473,
+      "sha256": "c651eba9f1b503357f986e5574436e50617766761630f9e05275dd2258d1eef8"
+    },
+    {
+      "path": "results/r_p17_verification.json",
+      "bytes": 28065,
+      "sha256": "3ac33abe03005806242e2e8aaa7eb6ead05878bbbc23e69f7a8137e86f60fcae"
+    }
+  ]
+}
