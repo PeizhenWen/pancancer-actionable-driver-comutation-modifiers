@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Stage 1 Full Multi-Cohort Clinical-Genomic Analysis Engine for Article 63 (P17) — final:
+Stage 1 Full Multi-Cohort Clinical-Genomic Analysis Engine for Article 63 (P17) — v3.2:
 Co-Mutation Modifiers (TP53, STK11, KEAP1, CDKN2A, MDM2, and Exploratory Whole-Genome
 Doubling) of Actionable Oncogenic Drivers (KRAS G12C, BRAF V600E, ERBB2, MET, FGFR2/3,
 RET, and ALK): Callable-Verified Same-Patient Primary-Versus-Metastasis Site Divergence
@@ -140,11 +140,20 @@ def haldane_or_ci(a: int, b: int, c: int, d: int) -> dict[str, Any]:
     return {"a": int(a), "b": int(b), "c": int(c), "d": int(d), "or": round(or_v, 3), "ci_lo": round(lo, 3), "ci_hi": round(hi, 3), "p": float(pv)}
 
 
-def e_value_hr(hr: float, ci_bound: float) -> dict[str, float]:
-    def _ev(rr: float) -> float:
-        r = rr if rr >= 1.0 else (1.0 / max(rr, 1e-6))
+def e_value_hr(hr: float, ci_bound: float, common_outcome: bool = True) -> dict[str, float]:
+    """VanderWeele & Ding (2017) E-value; uses common-outcome (>15%) HR-to-RR approximation by default."""
+    def _hr_to_rr(h: float) -> float:
+        r = h if h >= 1.0 else (1.0 / max(h, 1e-6))
+        if not common_outcome:
+            return r
+        return (1.0 - 0.5 ** math.sqrt(r)) / max(1e-9, 1.0 - 0.5 ** math.sqrt(1.0 / r))
+
+    def _ev(h: float) -> float:
+        r = _hr_to_rr(h)
         return round(r + math.sqrt(max(0.0, r * (r - 1.0))), 2)
-    return {"e_value_point": _ev(hr), "e_value_ci": _ev(ci_bound) if (hr > 1 and ci_bound > 1) or (hr < 1 and ci_bound < 1) else 1.0}
+
+    ci_same_side = (hr > 1 and ci_bound > 1) or (hr < 1 and ci_bound < 1)
+    return {"e_value_point": _ev(hr), "e_value_ci": _ev(ci_bound) if ci_same_side else 1.0}
 
 
 def clean_pchange(x: Any) -> str:
@@ -946,7 +955,7 @@ def main() -> None:
 
     # =========================================================================
     # 4B. PANEL-CALLABILITY AUDIT & CALLABLE-VERIFIED SAME-PATIENT 1:1 PRIMARY-VS-METASTASIS
-    #     SITE COMPARISON IN MSK-50K (final: ZERO file-order pseudo-time; ZERO union conditioning!)
+    #     SITE COMPARISON IN MSK-50K (v3.2: ZERO file-order pseudo-time; ZERO union conditioning!)
     # =========================================================================
     # Audit raw MSK-50K sample-type & panel counts + empirical gene-panel callability directly from raw files
     CALLABLE_PANELS = ["IMPACT341", "IMPACT410", "IMPACT468", "IMPACT505"]
@@ -1538,7 +1547,7 @@ def main() -> None:
     }
 
     # 5C. Time-Varying Matched Targeted Therapy x Modifier Burden Interaction Cox
-    #     final: Explicitly separate Prevalent Users (start < 0) vs Post-Sequencing New Users (start >= 0)!
+    #     v3.2: Explicitly separate Prevalent Users (start < 0) vs Post-Sequencing New Users (start >= 0)!
     tv_rows = []
     for r in surv_drv.itertuples(index=False):
         os_m = float(r.os_mo)
@@ -1598,7 +1607,7 @@ def main() -> None:
     ctv_seq = CoxTimeVaryingFitter(penalizer=0.0).fit(X_tv_base.drop(columns=["tstart_d", "tstop_d"]), id_col="PATIENT_ID", start_col="tstart_s", stop_col="tstop_s", event_col="event")
     ctv_lt = CoxTimeVaryingFitter(penalizer=0.0).fit(X_tv_base.drop(columns=["tstart_s", "tstop_s"]), id_col="PATIENT_ID", start_col="tstart_d", stop_col="tstop_d", event_col="event")
 
-    # final Primary TV-1: Full Cohort (N=3,489), 5-Modifier + Separate Prevalent vs Time-Varying New-User Tx (Diag-LT)
+    # v3.2 Primary TV-1: Full Cohort (N=3,489), 5-Modifier + Separate Prevalent vs Time-Varying New-User Tx (Diag-LT)
     tv1_covs = [f"mod_{m}" for m in MOD_GENE_5] + ["tx_prev", "tx_new", "is_male", "is_met_clean"]
     X_tv1 = pd.concat([
         tv_df[["PATIENT_ID", "tstart_d", "tstop_d", "event"] + tv1_covs],
@@ -1607,7 +1616,7 @@ def main() -> None:
     ], axis=1)
     ctv_5mod_pn = CoxTimeVaryingFitter(penalizer=0.0).fit(X_tv1, id_col="PATIENT_ID", start_col="tstart_d", stop_col="tstop_d", event_col="event")
 
-    # final TV-1b: Full Cohort (N=3,489), Tier + Separate Prevalent vs New-User Tx & Interactions (Diag-LT)
+    # v3.2 TV-1b: Full Cohort (N=3,489), Tier + Separate Prevalent vs New-User Tx & Interactions (Diag-LT)
     tv1b_covs = ["mod_1", "mod_2p", "tx_prev", "tx_new", "prev_x_mod1", "prev_x_mod2p", "new_x_mod1", "new_x_mod2p", "is_male", "is_met_clean"]
     X_tv1b = pd.concat([
         tv_df[["PATIENT_ID", "tstart_d", "tstop_d", "event"] + tv1b_covs],
@@ -1616,7 +1625,7 @@ def main() -> None:
     ], axis=1)
     ctv_tier_pn = CoxTimeVaryingFitter(penalizer=0.0).fit(X_tv1b, id_col="PATIENT_ID", start_col="tstart_d", stop_col="tstop_d", event_col="event")
 
-    # final TV-2: Strict Incident New-User Cohort (excluding 562 Prevalent Users; N=2,927) — 5-Mod & Tier x tx_new
+    # v3.2 TV-2: Strict Incident New-User Cohort (excluding 562 Prevalent Users; N=2,927) — 5-Mod & Tier x tx_new
     tv_new_df = tv_df[tv_df["tx_user_type"] != "Prevalent_User"].copy()
     tv2_5m_covs = [f"mod_{m}" for m in MOD_GENE_5] + ["tx_new", "is_male", "is_met_clean"]
     X_tv2_5m = pd.concat([
@@ -1634,14 +1643,14 @@ def main() -> None:
     ], axis=1)
     ctv_nu_ti = CoxTimeVaryingFitter(penalizer=0.0).fit(X_tv2_ti, id_col="PATIENT_ID", start_col="tstart_d", stop_col="tstop_d", event_col="event")
 
-    # final TV-3: Metastatic-Only Strict New-User Cohort (N=1,059, strata(lineage, primary_driver))
+    # v3.2 TV-3: Metastatic-Only Strict New-User Cohort (N=1,059, strata(lineage, primary_driver))
     tv_met_nu = tv_new_df[tv_new_df["is_met_clean"] == 1].copy()
     ctv_met_nu = CoxTimeVaryingFitter(penalizer=0.0).fit(
         tv_met_nu[["PATIENT_ID", "tstart_d", "tstop_d", "event", "mod_1", "mod_2p", "tx_new", "new_x_mod1", "new_x_mod2p", "is_male", "lineage", "primary_driver"]],
         id_col="PATIENT_ID", start_col="tstart_d", stop_col="tstop_d", event_col="event", strata=["lineage", "primary_driver"],
     )
 
-    # final Subgroup Diag-LT OS stratified by User Type:
+    # v3.2 Subgroup Diag-LT OS stratified by User Type:
     # CRITICAL FIX: For New_User, anchor risk-set entry strictly at TREATMENT INITIATION (entry_mo + tgt_start_day/30.4375)
     # to eliminate 91-day immortal-time selection between sequencing and drug start!
     subgroup_os_user = {}
@@ -1684,7 +1693,7 @@ def main() -> None:
             "terms": pack_ctv_terms(ctv_pw, ["mod_1", "mod_2p"]),
         }
 
-    # final Complementary Driver-Specific New-User Interaction Checks (KRAS G12C & BRAF V600E — ZERO single-arm pooling!)
+    # v3.2 Complementary Driver-Specific New-User Interaction Checks (KRAS G12C & BRAF V600E — ZERO single-arm pooling!)
     driver_nu_interactions = {}
     kras_braf_tv_parts = []
     for drv_k in ["KRAS_G12C", "BRAF_V600E"]:
