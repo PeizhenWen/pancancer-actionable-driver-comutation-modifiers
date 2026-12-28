@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Stage 1 Official Real Public Data Downloader for Article 63 (P17):
+Stage 1 Official Real Public Data Downloader for Pan-Cancer Actionable Driver Study (PanCancer):
 Co-Mutation Modifiers (TP53, STK11, KEAP1, CDKN2A, MDM2, and WGD) of Actionable
 Oncogenic Drivers (KRAS G12C, BRAF V600E, ERBB2, MET, FGFR2/3, RET, and ALK)
 Across Primary-to-Metastatic Progression.
@@ -66,7 +66,7 @@ DATAHUB_RAW = "https://raw.githubusercontent.com/cBioPortal/datahub/master/publi
 CBIO_API = "https://www.cbioportal.org/api"
 
 S = requests.Session()
-S.headers.update({"User-Agent": "Article63-P17-DataDownloader/1.0"})
+S.headers.update({"User-Agent": "Article63-PanCancer-DataDownloader/1.0"})
 
 DRIVER_GENES = ["KRAS", "BRAF", "ERBB2", "MET", "FGFR2", "FGFR3", "RET", "ALK"]
 MODIFIER_GENES = ["TP53", "STK11", "KEAP1", "CDKN2A", "MDM2"]
@@ -356,7 +356,7 @@ def get_study_profiles(study_id: str) -> dict[str, str]:
 
 def main() -> None:
     t0 = time.time()
-    print("=== Article 63 (P17) Official Public Data Downloader ===")
+    print("=== Pan-Cancer Actionable Driver Study (PanCancer) Official Public Data Downloader ===")
     entrez_map = fetch_entrez_map(ALL_GENES)
     entrez_to_hugo = {v: k for k, v in entrez_map.items()}
     all_eids = [entrez_map[g] for g in ALL_GENES]

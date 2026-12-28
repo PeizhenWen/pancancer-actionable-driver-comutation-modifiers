@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge R 4.5.3 verification output into Article 63 final master_results.json and assert exact Python==R parity."""
+"""Merge R 4.5.3 verification output into final master_results.json and assert exact Python==R parity."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 RES_DIR = BASE_DIR / "_WORK/03_results"
 
 master = json.loads((RES_DIR / "master_results.json").read_text(encoding="utf-8"))
-rver = json.loads((RES_DIR / "r_p17_verification.json").read_text(encoding="utf-8"))
+rver = json.loads((RES_DIR / "r_verification.json").read_text(encoding="utf-8"))
 
 surv = master["msk_chord_survival"]
 pvm = master["primary_vs_metastasis"]
@@ -72,6 +72,20 @@ pairs = [
     ("Pooled 5 Non-MSK External Driver+ Calibration Slope", ext_p["cal_slope_raw"], rext["cal_slope_raw"]),
     ("Pooled 5 Non-MSK External Driver+ Within-Lineage Slope", ext_p["within_lineage_cal"]["slope_raw"], rext["within_lineage_slope_raw"]),
 ]
+
+# Append final competing-risks & confirmed-MSS parity checks if supplemental_audits already merged
+sa = master.get("supplemental_audits") or {}
+if sa and "competing_risks_fc60" in rt and "cox_confirmed_mss" in rc:
+    pairs.extend([
+        (f"MSK-CHORD Confirmed MSS Diag-LT (n={sa['msk_chord_confirmed_mss_tier']['n']:,}): >=2 Mod HR",
+         sa["msk_chord_confirmed_mss_tier"]["terms"]["mod_2p"]["hr_raw"], rc["cox_confirmed_mss"]["mod_2p"]["hr_raw"]),
+        ("Met Initiators First-Course Cause-Specific Cox (Alive Disc.): >=2 Mod HR",
+         sa["met_new_user_competing_risks"]["cause_specific_disc_alive"]["mod_2p"]["hr_raw"],
+         rt["competing_risks_fc60"]["cs_cox_disc_alive_mod2p"]["hr_raw"]),
+        ("Met Initiators First-Course Cause-Specific Cox (On-Tx/30d Death): >=2 Mod HR",
+         sa["met_new_user_competing_risks"]["cause_specific_death_ontx_30d"]["mod_2p"]["hr_raw"],
+         rt["competing_risks_fc60"]["cs_cox_death_ontx_mod2p"]["hr_raw"]),
+    ])
 
 parity = []
 for lbl, py_v, r_v in pairs:

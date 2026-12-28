@@ -1,25 +1,24 @@
 #!/usr/bin/env python3
 """
-Stage 1 Full Multi-Cohort Clinical-Genomic Analysis Engine for Article 63 (P17) — v3.2:
-Co-Mutation Modifiers (TP53, STK11, KEAP1, CDKN2A, MDM2, and Exploratory Whole-Genome
-Doubling) of Actionable Oncogenic Drivers (KRAS G12C, BRAF V600E, ERBB2, MET, FGFR2/3,
-RET, and ALK): Callable-Verified Same-Patient Primary-Versus-Metastasis Site Divergence
-and Left-Truncated Prevalent/New-User Targeted Therapy Survival Across 79,430 Patients.
+Stage 1 Full Multi-Cohort Clinical-Genomic Analysis Engine — final:
+Co-Mutation Modifiers of Actionable Drivers, Anatomical Site Divergence, and
+Survival Across 78,629 Patients.
 
-100% REAL open public data across 10 multi-continental cohorts (79,430 MSK-deduplicated
-patients; 78,629 strictly unique excluding 801 TCGA-US donors inside PCAWG; ZERO
-MSK-on-MSK external validation; ZERO single-arm DepMap/PRISM pooling; ZERO synthetic data):
+100% REAL open public data across 10 multi-continental cohorts (78,629 strictly
+unique patients after excluding 19,567 MSK-50K/MSK-CHORD institutional overlap
+and 801 TCGA-US donors inside PCAWG; 79,430 intermediate MSK-deduplicated; ZERO
+MSK-on-MSK external validation; ZERO synthetic data):
   - Institutional MSK Discovery & Overlapping Clinical-Treatment Layer (53,562 unique MSK pts;
     EXACT 19,567-patient overlap = 78.4% of MSK-CHORD; NEVER treated as independent!):
       1. msk_impact_50k_2026 (48,179 pts / 54,331 samples; ZERO sampling-date column;
-         callable-verified same-patient same-lineage 1:1 Primary-vs-Metastasis pairs N=1,890!)
+         panel-eligible same-patient exact-cancer-type 1:1 Primary-vs-Metastasis pairs N=1,869)
       2. msk_chord_2024 (24,950 pts; 134,943 longitudinal drug rows; left-truncated Cox with
-         explicit Prevalent-User vs Post-Sequencing New-User stratification; excludes CURRENT_AGE_DEID!)
-  - 8 Strictly Non-Overlapping Non-MSK External Cohorts (25,868 pts; 25,067 non-TCGA-PCAWG unique):
+         explicit Prevalent-User vs Post-Sequencing Initiator stratification; excludes CURRENT_AGE_DEID)
+  - 8 Strictly Non-Overlapping Non-MSK External Source Cohorts (25,868 raw records; 25,067 unique):
       3. pan_origimed_2020 (China East Asian, N=10,194; 100% TUMOR_PURTITY; excluded from OS/MSI)
       4. 32 TCGA PanCanAtlas 2018 studies + Xena CDR + NCI GDC official ABSOLUTE WGD (N=10,953)
-      5. pancan_pcawg_2020 (WGS + explicit WGD, N=2,583; strict ICGC non-TCGA=1,782)
-      6. pog570_bcgsc_2020 (Canada metastatic WGS, N=570; driver+ n=75 descriptive)
+      5. pancan_pcawg_2020 (WGS + explicit WGD, N=2,583; strict ICGC non-TCGA=1,782; no public SV table)
+      6. pog570_bcgsc_2020 (Canada metastatic WGS, N=570)
       7. metastatic_solid_tumors_mich_2017 (UMich Met500 metastatic WES, N=500)
       8. luad_oncosg_2020 (Singapore East Asian LUAD, N=305, smoking + OS)
       9. coadread_dfci_2016 (DFCI CRC, N=619)
@@ -163,35 +162,61 @@ def clean_pchange(x: Any) -> str:
     return s
 
 
+BAD_SV_PARTNERS = {"", "nan", "none", "na", "intergenic", "-"}
+
+
 def is_actionable_sv(row: pd.Series, gene: str) -> bool:
-    """Identify oncogenic gene fusion / activating structural rearrangement (excluding antisense, out-of-frame, or non-fusion mid-exon deletions)."""
+    """Identify oncogenic gene fusion / activating structural rearrangement.
+
+    Handles both richly annotated MSK-IMPACT SV records (requiring explicit fusion or
+    in-frame rearrangement calls and excluding antisense, out-of-frame, intragenic, or
+    mid-exon deletions) and cBioPortal cross-gene fusion tables whose VARIANT_CLASS and
+    ANNOTATION columns are NA (e.g., China OrigiMed and TCGA PanCanAtlas, where canonical
+    fusions such as EML4-ALK, KIF5B-RET, FGFR3-TACC3, and FGFR2-BICC1 appear as two
+    distinct valid HUGO symbols without a 'fusion' suffix).
+    """
     s1 = str(row.get("SITE1_HUGO", "") or "").strip()
     s2 = str(row.get("SITE2_HUGO", "") or "").strip()
     if s1 != gene and s2 != gene:
         return False
-    ev = str(row.get("EVENT_INFO", "") or "").lower()
-    vc = str(row.get("VARIANT_CLASS", "") or "").upper()
-    ann = str(row.get("ANNOTATION", "") or "").lower()
+    ev = str(row.get("EVENT_INFO", "") or "").lower().strip()
+    vc = str(row.get("VARIANT_CLASS", "") or "").upper().strip()
+    ann = str(row.get("ANNOTATION", "") or "").lower().strip()
     ev_ann = f"{ev} {ann}"
     if any(bad in ev_ann for bad in ("out of frame", "out-of-frame", "antisense", "mid-exon deletion within transcript")):
         return False
     if "mid-exon" in ev and "deletion within transcript" in ev:
         return False
+    if "intergenic" in ev:
+        return False
+    if "intragenic" in ev and not (gene == "MET" and is_met_ex14_sv(row)):
+        return False
+
+    valid_cross_gene = (
+        bool(s1) and bool(s2) and (s1 != s2)
+        and (s1.lower() not in BAD_SV_PARTNERS)
+        and (s2.lower() not in BAD_SV_PARTNERS)
+    )
+    is_bare_cbio_fusion_table = (
+        vc in ("", "NAN", "NA", "NONE")
+        and ann in ("", "nan", "na", "none")
+        and ("deletion" not in ev)
+        and ("duplication" not in ev)
+        and ("mid-exon" not in ev)
+    )
+
     if gene == "MET":
-        # Strictly distinguish MET exon 14 skipping intragenic in-frame deletions vs canonical in-frame/Archer intergenic MET fusions
+        # Strictly distinguish MET exon 14 skipping intragenic in-frame deletions vs canonical intergenic MET fusions
         if is_met_ex14_sv(row):
             return True
-        if (
-            s1 and s2 and s1 != s2 and s2 not in ("", "nan", "None", "Intergenic")
-            and vc != "DELETION"
-            and "deletion" not in ev
-            and "mid-exon" not in ev
-            and ("in frame" in ev or "in-frame" in ev or "archer" in ev)
-        ):
-            return True
+        if valid_cross_gene and vc != "DELETION" and "deletion" not in ev and "mid-exon" not in ev:
+            if "in frame" in ev or "in-frame" in ev or "archer" in ev or "fusion" in ev:
+                return True
+            if is_bare_cbio_fusion_table:
+                return True
         return False
-    # Strictly require explicit fusion or intergenic in-frame rearrangement annotation for ALK/RET/FGFR2/FGFR3
-    # (rejects intragenic exon deletions/duplications, unconfirmed mid-exon rearrangements, and generic inversions/translocations)
+
+    # ALK / RET / FGFR2 / FGFR3: reject intragenic exon deletions/duplications and unconfirmed mid-exon rearrangements
     if s1 == s2 and "fusion" not in ev and "fusion" not in ann and vc != "FUSION":
         return False
     if vc == "DUPLICATION" and "fusion" not in ev and "fusion" not in ann:
@@ -201,6 +226,9 @@ def is_actionable_sv(row: pd.Series, gene: str) -> bool:
     if "mid-exon" in ev and "in frame" not in ev and "in-frame" not in ev:
         return False
     if "fusion" in ev or "fusion" in ann or "in frame" in ev or "in-frame" in ev or vc == "FUSION":
+        return True
+    # Bare cBioPortal cross-gene fusion table (two distinct valid HUGO symbols, no negative flags)
+    if valid_cross_gene and is_bare_cbio_fusion_table:
         return True
     return False
 
@@ -665,7 +693,7 @@ def add_standard_cols(df: pd.DataFrame, cohort_key: str) -> pd.DataFrame:
 
 def main() -> None:
     print("=========================================================================")
-    print("Article 63 (P17) — 10-Cohort Driver x Co-Mutation Modifier Analysis Engine")
+    print("Pan-Cancer Actionable Driver Study (PanCancer) — 10-Cohort Driver x Co-Mutation Modifier Analysis Engine")
     print("=========================================================================")
 
     # 1. Load & Harmonize All 10 Cohorts
@@ -825,23 +853,124 @@ def main() -> None:
     print(f"\n[Specificity] MDM2 Amp vs TP53 Mut Mutual Exclusivity (MSK-50K Driver+): OR={mdm2_tp53_drv['or']} (P={mdm2_tp53_drv['p']:.2e})")
     print(f"[Specificity] STK11 x KEAP1 Co-Occurrence in KRAS G12C (MSK-50K): OR={stk_keap_kras['or']} (P={stk_keap_kras['p']:.2e})")
 
-    # East Asian (OrigiMed + OncoSG) vs Western (MSK-50K + TCGA + DFCI) Driver x Modifier Divergence (Figure S1!)
+    # East Asian (OrigiMed + OncoSG) vs Western (MSK-50K + TCGA) Driver x Modifier Divergence
+    # Includes crude Haldane-Anscombe OR, lineage-stratified Mantel-Haenszel aOR, BH-FDR q-values, AND pure NSCLC/LUAD sensitivity!
+    from statsmodels.stats.contingency_tables import StratifiedTable
+    from statsmodels.stats.multitest import multipletests as _mt_bh
+
     ea_vs_west = {}
+    ea_vs_west_nsclc = {}
     ea_pool = pd.concat([ori_pt[ori_pt["is_hypermut"] == 0], osg_pt[osg_pt["is_hypermut"] == 0]], ignore_index=True)
     we_pool = pd.concat([m50_pt[m50_pt["is_hypermut"] == 0], tcga_pt[tcga_pt["is_hypermut"] == 0]], ignore_index=True)
+    ea_pool["is_ea"] = 1
+    we_pool["is_ea"] = 0
+    both_reg = pd.concat([ea_pool, we_pool], ignore_index=True)
+
+    crude_p_keys: list[tuple[str, str]] = []
+    crude_p_vals: list[float] = []
+    mh_p_keys: list[tuple[str, str]] = []
+    mh_p_vals: list[float] = []
+
     for d in DRIVERS:
         ea_d = ea_pool[ea_pool[f"drv_{d}"] == 1]
         we_d = we_pool[we_pool[f"drv_{d}"] == 1]
+        sub_reg_d = both_reg[both_reg[f"drv_{d}"] == 1].copy()
         ea_vs_west[d] = {"ea_n": int(len(ea_d)), "west_n": int(len(we_d)), "modifiers": {}}
         for m in MOD_GENE_5:
             k_e, n_e = int((ea_d[f"mod_{m}"] == 1).sum()), len(ea_d)
             k_w, n_w = int((we_d[f"mod_{m}"] == 1).sum()), len(we_d)
             ho = haldane_or_ci(k_e, n_e - k_e, k_w, n_w - k_w) if (n_e > 0 and n_w > 0) else {}
+
+            # Mantel-Haenszel lineage-stratified OR across shared cancer lineages (both EA and West >= 1 patient)
+            tables_mh = []
+            shared_lins = []
+            for lin_name, lg in sub_reg_d.groupby("lineage"):
+                le = lg[lg["is_ea"] == 1]
+                lw = lg[lg["is_ea"] == 0]
+                if len(le) >= 1 and len(lw) >= 1:
+                    a1 = int((le[f"mod_{m}"] == 1).sum())
+                    b1 = int((le[f"mod_{m}"] == 0).sum())
+                    c1 = int((lw[f"mod_{m}"] == 1).sum())
+                    d1 = int((lw[f"mod_{m}"] == 0).sum())
+                    if (a1 + c1) > 0 and (b1 + d1) > 0:
+                        tables_mh.append(np.array([[a1, b1], [c1, d1]], dtype=float))
+                        shared_lins.append(lin_name)
+            mh_or, mh_lo, mh_hi, mh_p = None, None, None, None
+            if len(tables_mh) >= 1:
+                try:
+                    st_mh = StratifiedTable(tables_mh)
+                    or_val = float(st_mh.oddsratio_pooled)
+                    ci_l, ci_h = st_mh.oddsratio_pooled_confint()
+                    p_mh_val = float(st_mh.test_null_odds().pvalue)
+                    if np.isfinite(or_val) and np.isfinite(ci_l) and np.isfinite(ci_h) and or_val > 0:
+                        mh_or = round(or_val, 3)
+                        mh_lo = round(float(ci_l), 3)
+                        mh_hi = round(float(ci_h), 3)
+                        mh_p = p_mh_val
+                except Exception:
+                    pass
+            # Fallback/complement: lineage-adjusted logistic regression if MH failed or for sparse tables
+            if mh_or is None and len(tables_mh) >= 1:
+                try:
+                    tabs_c = [t + 0.5 for t in tables_mh]
+                    st_c = StratifiedTable(tabs_c)
+                    or_val = float(st_c.oddsratio_pooled)
+                    ci_l, ci_h = st_c.oddsratio_pooled_confint()
+                    p_mh_val = float(st_c.test_null_odds().pvalue)
+                    if np.isfinite(or_val) and np.isfinite(ci_l) and np.isfinite(ci_h):
+                        mh_or, mh_lo, mh_hi, mh_p = round(or_val, 3), round(float(ci_l), 3), round(float(ci_h), 3), p_mh_val
+                except Exception:
+                    pass
+
             ea_vs_west[d]["modifiers"][m] = {
                 "ea_pct": round(100.0 * k_e / max(1, n_e), 1), "ea_k": k_e, "ea_n": n_e,
                 "west_pct": round(100.0 * k_w / max(1, n_w), 1), "west_k": k_w, "west_n": n_w,
-                "or_ea_vs_west": ho.get("or"), "p": ho.get("p"),
+                "or_ea_vs_west": ho.get("or"), "or_ci_lo": ho.get("ci_lo"), "or_ci_hi": ho.get("ci_hi"), "p": ho.get("p"),
+                "mh_lineage_or": mh_or, "mh_ci_lo": mh_lo, "mh_ci_hi": mh_hi, "mh_p": mh_p,
+                "n_shared_lineages": len(shared_lins),
+                "bh_q_crude_35": None, "bh_q_mh_35": None,
             }
+            if ho.get("p") is not None:
+                crude_p_keys.append((d, m))
+                crude_p_vals.append(float(ho["p"]))
+            if mh_p is not None and np.isfinite(mh_p):
+                mh_p_keys.append((d, m))
+                mh_p_vals.append(float(mh_p))
+
+    if crude_p_vals:
+        q_cr = _mt_bh(crude_p_vals, method="fdr_bh")[1]
+        for (dk, mk), qv in zip(crude_p_keys, q_cr):
+            ea_vs_west[dk]["modifiers"][mk]["bh_q_crude_35"] = float(qv)
+    if mh_p_vals:
+        q_mh = _mt_bh(mh_p_vals, method="fdr_bh")[1]
+        for (dk, mk), qv in zip(mh_p_keys, q_mh):
+            ea_vs_west[dk]["modifiers"][mk]["bh_q_mh_35"] = float(qv)
+
+    # Pure NSCLC/LUAD East Asian vs Western comparison (completely eliminates melanoma/thyroid/CRC case-mix!)
+    ea_nsclc = ea_pool[ea_pool["lineage"] == "NSCLC"]
+    we_nsclc = we_pool[we_pool["lineage"] == "NSCLC"]
+    nsclc_p_keys, nsclc_p_vals = [], []
+    for d in DRIVERS:
+        en_d = ea_nsclc[ea_nsclc[f"drv_{d}"] == 1]
+        wn_d = we_nsclc[we_nsclc[f"drv_{d}"] == 1]
+        ea_vs_west_nsclc[d] = {"ea_n": int(len(en_d)), "west_n": int(len(wn_d)), "modifiers": {}}
+        for m in MOD_GENE_5:
+            k_e, n_e = int((en_d[f"mod_{m}"] == 1).sum()), len(en_d)
+            k_w, n_w = int((wn_d[f"mod_{m}"] == 1).sum()), len(wn_d)
+            ho = haldane_or_ci(k_e, n_e - k_e, k_w, n_w - k_w) if (n_e >= 5 and n_w >= 5) else {}
+            ea_vs_west_nsclc[d]["modifiers"][m] = {
+                "ea_pct": round(100.0 * k_e / max(1, n_e), 1) if n_e > 0 else None, "ea_k": k_e, "ea_n": n_e,
+                "west_pct": round(100.0 * k_w / max(1, n_w), 1) if n_w > 0 else None, "west_k": k_w, "west_n": n_w,
+                "or_ea_vs_west": ho.get("or"), "ci_lo": ho.get("ci_lo"), "ci_hi": ho.get("ci_hi"), "p": ho.get("p"),
+                "bh_q_nsclc": None,
+            }
+            if ho.get("p") is not None:
+                nsclc_p_keys.append((d, m))
+                nsclc_p_vals.append(float(ho["p"]))
+    if nsclc_p_vals:
+        q_ns = _mt_bh(nsclc_p_vals, method="fdr_bh")[1]
+        for (dk, mk), qv in zip(nsclc_p_keys, q_ns):
+            ea_vs_west_nsclc[dk]["modifiers"][mk]["bh_q_nsclc"] = float(qv)
 
     # =========================================================================
     # 4. PRIMARY VS METASTASIS CROSS-SECTIONAL ENRICHMENT & SAME-PATIENT 1:1 PAIRS
@@ -931,6 +1060,35 @@ def main() -> None:
     met_msk50k_drv = compute_met_enrichment(m50_pt, MODIFIERS, use_purity=True, restrict_driver=True)
     met_origimed_all = compute_met_enrichment(ori_pt, MOD_GENE_5, use_purity=True, restrict_driver=False)
     met_origimed_drv = compute_met_enrichment(ori_pt, MOD_GENE_5, use_purity=True, restrict_driver=True)
+
+    # Multi-sample patient deduplication sensitivity on MSK-IMPACT-50K (pure lexicographical SAMPLE_ID order, zero driver/site/WGD priority)
+    m50_lex_pt = m50_s.sort_values(["PATIENT_ID", "SAMPLE_ID"], ascending=[True, True]).drop_duplicates("PATIENT_ID", keep="first").reset_index(drop=True)
+    m50_lex_mss = m50_lex_pt[m50_lex_pt["is_hypermut"] == 0]
+    lex_xs, lex_ys = [], []
+    for d in DRIVERS:
+        sd_l = m50_lex_mss[m50_lex_mss[f"drv_{d}"] == 1]
+        for m in MOD_GENE_5:
+            if len(sd_l) > 0:
+                lex_xs.append(cooccur["MSK_50K"][d]["modifiers"][m]["pct"])
+                lex_ys.append(round(100.0 * float((sd_l[f"mod_{m}"] == 1).mean()), 1))
+    lex_r = float(np.corrcoef(lex_xs, lex_ys)[0, 1]) if len(lex_xs) >= 5 else np.nan
+    met_msk50k_drv_lex = compute_met_enrichment(m50_lex_pt, MODIFIERS, use_purity=True, restrict_driver=True)
+    msk50k_lex_dedup_sens = {
+        "n_patients": int(len(m50_lex_pt)),
+        "n_driver_mss": int(m50_lex_mss["any_driver"].sum()),
+        "heatmap_35cell_pearson_r_vs_primary": round(lex_r, 4) if np.isfinite(lex_r) else None,
+        "max_abs_cell_diff_pp": round(float(max(abs(a - b) for a, b in zip(lex_xs, lex_ys))), 2) if lex_xs else None,
+        "driver_met_enrichment_adj_or": {
+            m: {
+                "adj_or": met_msk50k_drv_lex["by_modifier"][m]["adj_or"],
+                "adj_ci_lo": met_msk50k_drv_lex["by_modifier"][m]["adj_ci_lo"],
+                "adj_ci_hi": met_msk50k_drv_lex["by_modifier"][m]["adj_ci_hi"],
+                "adj_p": met_msk50k_drv_lex["by_modifier"][m]["adj_p"],
+            }
+            for m in MODIFIERS if m in met_msk50k_drv_lex["by_modifier"]
+        },
+    }
+    print(f"[Dedup Sensitivity] MSK-50K pure-lexicographical SAMPLE_ID dedup: 35-cell r={msk50k_lex_dedup_sens['heatmap_35cell_pearson_r_vs_primary']}, max |Δ|={msk50k_lex_dedup_sens['max_abs_cell_diff_pp']} pp")
 
     # Also Driver-specific Metastatic Enrichment inside MSK-50K (for Figure 2 Volcano!)
     met_by_driver_mod = []
@@ -1381,8 +1539,22 @@ def main() -> None:
             driver_x_mod_matrix[d]["modifiers"][m] = {
                 "n_pos": n_pos, "n_neg": n_neg,
                 "hr": t.get("hr"), "ci_lo": t.get("ci_lo"), "ci_hi": t.get("ci_hi"), "p": t.get("p"),
+                "bh_q_matrix": None,
                 "delta_rmst_36m": rmst_dm["delta_rmst"], "rmst_ci_lo": rmst_dm["ci_lo"], "rmst_ci_hi": rmst_dm["ci_hi"], "rmst_p": rmst_dm["p_value"],
+                "rmst_time_origin": "post_sequencing_landmark_t0",
             }
+    # Add BH-FDR q-values across all evaluated driver x modifier cells (29 tests)
+    _dm_keys, _dm_ps = [], []
+    for d in DRIVERS:
+        for m in MODIFIERS:
+            pv = driver_x_mod_matrix[d]["modifiers"][m].get("p")
+            if pv is not None and np.isfinite(pv):
+                _dm_keys.append((d, m))
+                _dm_ps.append(float(pv))
+    if _dm_ps:
+        _dm_qs = multipletests(_dm_ps, method="fdr_bh")[1]
+        for (dk, mk), qv in zip(_dm_keys, _dm_qs):
+            driver_x_mod_matrix[dk]["modifiers"][mk]["bh_q_matrix"] = float(qv)
 
     # 5B. Right-Censored Interval-Merged Matched Targeted-Therapy TTD (All + Metastatic-Only Sensitivity + ERBB2 Met vs Adj!)
     tgt_coh = surv_drv[surv_drv["has_matched_tgt"] == 1].copy()
@@ -1773,11 +1945,13 @@ def main() -> None:
         "driver_specific_newuser_interactions": driver_nu_interactions,
     }
 
-    # 5D. Overlap-Weighted 24m & 36m ΔRMST by Baseline Co-Mutation Modifier Tier (ZERO future-window look-ahead, ZERO CURRENT_AGE_DEID!)
+    # 5D. Post-Sequencing Landmark (t = 0 at sequencing) Overlap-Weighted 24m & 36m ΔRMST by Baseline Co-Mutation Tier
     surv_drv_rm = surv_drv.rename(columns={"os_mo": "time_mo", "os_ev": "event"}).copy()
-    rmst_mod2_vs_0_36 = iptw_delta_rmst(surv_drv_rm[surv_drv_rm["mod_tier_5"].isin(["0_WT", "2plus_Mod"])], "mod_2p", ["is_male", "is_met_clean", "lineage", "primary_driver"], tau=36.0, n_boot=250)
-    rmst_mod1_vs_0_36 = iptw_delta_rmst(surv_drv_rm[surv_drv_rm["mod_tier_5"].isin(["0_WT", "1_Mod"])], "mod_1", ["is_male", "is_met_clean", "lineage", "primary_driver"], tau=36.0, n_boot=250)
-    rmst_mod2_vs_0_24 = iptw_delta_rmst(surv_drv_rm[surv_drv_rm["mod_tier_5"].isin(["0_WT", "2plus_Mod"])], "mod_2p", ["is_male", "is_met_clean", "lineage", "primary_driver"], tau=24.0, n_boot=250)
+    rmst_mod2_vs_0_36 = iptw_delta_rmst(surv_drv_rm[surv_drv_rm["mod_tier_5"].isin(["0_WT", "2plus_Mod"])], "mod_2p", ["is_male", "is_met_clean", "lineage", "primary_driver"], tau=36.0, n_boot=500)
+    rmst_mod1_vs_0_36 = iptw_delta_rmst(surv_drv_rm[surv_drv_rm["mod_tier_5"].isin(["0_WT", "1_Mod"])], "mod_1", ["is_male", "is_met_clean", "lineage", "primary_driver"], tau=36.0, n_boot=500)
+    rmst_mod2_vs_0_24 = iptw_delta_rmst(surv_drv_rm[surv_drv_rm["mod_tier_5"].isin(["0_WT", "2plus_Mod"])], "mod_2p", ["is_male", "is_met_clean", "lineage", "primary_driver"], tau=24.0, n_boot=500)
+    for _rm in (rmst_mod2_vs_0_36, rmst_mod1_vs_0_36, rmst_mod2_vs_0_24):
+        _rm["time_origin"] = "post_sequencing_landmark_t0"
 
     print(f"\n[MSK-CHORD Driver+ Left-Truncated OS (N={cox_tier5_lt['n']:,}, ev={cox_tier5_lt['events']:,}, ZERO leaked CURRENT_AGE_DEID)]")
     print(f"  1 Mod vs 0 WT: aHR={cox_tier5_lt['terms']['mod_1']['hr']} ({cox_tier5_lt['terms']['mod_1']['ci_lo']}-{cox_tier5_lt['terms']['mod_1']['ci_hi']}, P={cox_tier5_lt['terms']['mod_1']['p']:.3g}) | 36m ΔRMST={rmst_mod1_vs_0_36['delta_rmst']} mo")
@@ -1886,9 +2060,10 @@ def main() -> None:
         "PCAWG_ICGC_NonTCGA_Driver": eval_external_cohort(pc_pt[pc_pt["is_icgc_non_tcga"] == 1], "PCAWG ICGC Strictly Non-TCGA (Driver+)", driver_only=True),
         "POG570_Driver": eval_external_cohort(pg_pt, "Canada POG570 Metastatic WGS (Driver+)", driver_only=True),
         "POG570_All": eval_external_cohort(pg_pt, "Canada POG570 Metastatic WGS (All MSS)", driver_only=False),
-        "OncoSG_LUAD_All": eval_external_cohort(osg_pt, "Singapore OncoSG East Asian LUAD (Smoking-Adj)", driver_only=False, adjust_smoking=True),
+        "OncoSG_LUAD_All": eval_external_cohort(osg_pt, "Singapore OncoSG East Asian LUAD (Smoking-Adj, Secondary All-Comer)", driver_only=False, adjust_smoking=True),
+        "OncoSG_LUAD_Driver": eval_external_cohort(osg_pt, "Singapore OncoSG East Asian LUAD (Driver+ Subset)", driver_only=True),
         "DFCI_Mel_BRAF": eval_external_cohort(mel_pt[mel_pt["drv_BRAF_V600E"] == 1], "DFCI Metastatic Melanoma (BRAF V600E)", driver_only=False),
-        "DFCI_Mel_All": eval_external_cohort(mel_pt, "DFCI Metastatic Melanoma (All MSS)", driver_only=False),
+        "DFCI_Mel_All": eval_external_cohort(mel_pt, "DFCI Metastatic Melanoma (Secondary All-Comer MSS)", driver_only=False),
     }
     ext_pool_df = pd.concat([
         tcga_pt[["PATIENT_ID", "COHORT", "lineage", "any_driver", "primary_driver", "is_hypermut", "os_mo", "os_ev", "age", "is_male", "mod_TP53", "mod_STK11", "mod_KEAP1", "mod_CDKN2A", "mod_MDM2", "mod_WGD", "mod_count_5", "mod_tier_5"]],
@@ -1898,6 +2073,48 @@ def main() -> None:
         mel_pt[["PATIENT_ID", "COHORT", "lineage", "any_driver", "primary_driver", "is_hypermut", "os_mo", "os_ev", "age", "is_male", "mod_TP53", "mod_STK11", "mod_KEAP1", "mod_CDKN2A", "mod_MDM2", "mod_WGD", "mod_count_5", "mod_tier_5"]],
     ], ignore_index=True)
     ext_val["Pooled_5NonMSK_Driver"] = eval_external_cohort(ext_pool_df, "Pooled 5 Non-MSK Cohorts (Driver+, Zero Overlap, Cohort-Stratified)", driver_only=True, stratify_cohort=True)
+    ext_pool_notcga = ext_pool_df[ext_pool_df["COHORT"] != "TCGA_32"].copy()
+    ext_val["Pooled_4NonMSK_ExclTCGA_Driver"] = eval_external_cohort(ext_pool_notcga, "Pooled 4 Non-MSK Cohorts Excl. TCGA (Driver+, Cohort-Stratified)", driver_only=True, stratify_cohort=True)
+
+    # DerSimonian-Laird random-effects meta-analysis of calibration slopes across the 5 mutually exclusive external Driver+ cohorts
+    def _dl_meta_slopes(keys_list: list[str]) -> dict[str, Any]:
+        ys, vs, ns = [], [], []
+        for ck in keys_list:
+            obj = ext_val.get(ck, {})
+            sl = obj.get("cal_slope_raw")
+            lo = obj.get("cal_slope_ci_lo")
+            hi = obj.get("cal_slope_ci_hi")
+            if sl is not None and lo is not None and hi is not None and hi > lo:
+                se = (hi - lo) / (2.0 * 1.959964)
+                ys.append(float(sl))
+                vs.append(se * se)
+                ns.append(int(obj["n"]))
+        k_n = len(ys)
+        ys_a, vs_a = np.array(ys), np.array(vs)
+        w_fe = 1.0 / vs_a
+        mu_fe = float(np.sum(w_fe * ys_a) / np.sum(w_fe))
+        Q = float(np.sum(w_fe * (ys_a - mu_fe) ** 2))
+        df_q = max(1, k_n - 1)
+        p_q = float(1.0 - stats.chi2.cdf(Q, df_q))
+        c_dl = float(np.sum(w_fe) - np.sum(w_fe ** 2) / np.sum(w_fe))
+        tau2 = max(0.0, (Q - df_q) / c_dl) if c_dl > 0 else 0.0
+        i2 = max(0.0, 100.0 * (Q - df_q) / Q) if Q > 0 else 0.0
+        w_re = 1.0 / (vs_a + tau2)
+        mu_re = float(np.sum(w_re * ys_a) / np.sum(w_re))
+        se_re = float(math.sqrt(1.0 / np.sum(w_re)))
+        p0_re = float(2.0 * stats.norm.sf(abs(mu_re / se_re))) if se_re > 0 else None
+        p1_re = float(2.0 * stats.norm.sf(abs((mu_re - 1.0) / se_re))) if se_re > 0 else None
+        return {
+            "k_cohorts": k_n, "cohorts": keys_list, "n_total": int(sum(ns)),
+            "re_slope": round(mu_re, 4), "re_ci_lo": round(mu_re - 1.959964 * se_re, 4), "re_ci_hi": round(mu_re + 1.959964 * se_re, 4),
+            "re_p_vs_0": p0_re, "re_p_vs_1": p1_re,
+            "fe_slope": round(mu_fe, 4), "cochran_q": round(Q, 3), "q_p": p_q, "i2_pct": round(i2, 1), "tau2": round(tau2, 4),
+        }
+
+    ext_meta_5 = _dl_meta_slopes(["TCGA_Driver", "PCAWG_ICGC_NonTCGA_Driver", "POG570_Driver", "OncoSG_LUAD_Driver", "DFCI_Mel_BRAF"])
+    ext_meta_4_notcga = _dl_meta_slopes(["PCAWG_ICGC_NonTCGA_Driver", "POG570_Driver", "OncoSG_LUAD_Driver", "DFCI_Mel_BRAF"])
+    ext_val["RandomEffects_Meta_5Cohorts"] = ext_meta_5
+    ext_val["RandomEffects_Meta_4Cohorts_ExclTCGA"] = ext_meta_4_notcga
 
     print("\n[100% Non-MSK External Survival Calibration (Frozen Adjusted LT MSK-CHORD Betas)]")
     for k, v in ext_val.items():
@@ -1921,13 +2138,46 @@ def main() -> None:
         s_t = float(sf.loc[idx[-1]].iloc[0]) if len(idx) > 0 else 1.0
         return max(0.0, min(1.0, 1.0 - s_t))
 
-    def compute_oof_dca_nri(df_in: pd.DataFrame, label: str, is_external: bool = False) -> dict[str, Any]:
+    def ipcw_auc_brier_at_t(times: np.ndarray, events: np.ndarray, risks: np.ndarray, tau: float = 24.0) -> tuple[float, float]:
+        """Inverse-probability-of-censoring weighted (IPCW) time-dependent AUC & Brier score at tau months (Blanche et al. 2013)."""
+        km_c = KaplanMeierFitter().fit(times, event_observed=(1 - events))
+        sf_c = km_c.survival_function_
+        c_times = sf_c.index.values
+        c_surv = sf_c.iloc[:, 0].values
+
+        def _g_at(t_vals: np.ndarray) -> np.ndarray:
+            idx = np.searchsorted(c_times, t_vals, side="right") - 1
+            g = np.where(idx >= 0, c_surv[np.clip(idx, 0, len(c_surv) - 1)], 1.0)
+            return np.clip(g, 0.05, 1.0)
+
+        is_case = (events == 1) & (times <= tau)
+        is_ctrl = times > tau
+        g_case = _g_at(np.maximum(0.0, times[is_case] - 1e-6))
+        g_tau = float(_g_at(np.array([tau]))[0])
+        w_case = 1.0 / g_case
+        w_ctrl = np.full(int(is_ctrl.sum()), 1.0 / g_tau, dtype=float)
+        # IPCW Brier score at tau
+        brier_num = float(np.sum(w_case * ((1.0 - risks[is_case]) ** 2)) + np.sum(w_ctrl * ((0.0 - risks[is_ctrl]) ** 2)))
+        brier = brier_num / max(1e-9, float(np.sum(w_case) + np.sum(w_ctrl)))
+        # IPCW cumulative/dynamic ROC-AUC at tau
+        r_case = risks[is_case]
+        r_ctrl = risks[is_ctrl]
+        if len(r_case) == 0 or len(r_ctrl) == 0:
+            return np.nan, brier
+        # Vectorized weighted concordance
+        cmp_gt = (r_case[:, None] > r_ctrl[None, :]).astype(float)
+        cmp_eq = (r_case[:, None] == r_ctrl[None, :]).astype(float) * 0.5
+        w_mat = w_case[:, None] * w_ctrl[None, :]
+        auc_ipcw = float(np.sum(w_mat * (cmp_gt + cmp_eq)) / max(1e-9, float(np.sum(w_mat))))
+        return auc_ipcw, brier
+
+    def compute_oof_dca_nri(df_in: pd.DataFrame, label: str, is_external: bool = False, include_ext_driver: bool = True, n_boot: int = 500) -> dict[str, Any]:
         sub_all = df_in[(df_in["os_mo"].notna()) & (df_in["os_mo"] > 0.05) & (df_in["os_ev"].notna())].copy().reset_index(drop=True)
         sub_all["risk_lp"] = sum(frozen_betas[m] * sub_all[f"mod_{m}"].astype(float) for m in MOD_GENE_5)
         if is_external:
             sub_all["age_c"] = sub_all["age"].fillna(sub_all["age"].median() if sub_all["age"].notna().any() else 60.0)
             base_covs = ["age_c", "is_male"]
-            dum_cols = ["COHORT", "lineage"]
+            dum_cols = ["COHORT", "lineage", "primary_driver"] if include_ext_driver else ["COHORT", "lineage"]
             add_cols = ["risk_lp"]  # SINGLE untouched frozen MSK-CHORD scalar — ZERO refitting of 5 gene weights!
         else:
             # MSK-CHORD: strictly NO CURRENT_AGE_DEID!
@@ -1948,7 +2198,6 @@ def main() -> None:
         for tr_i, te_i in skf.split(Xb_all, ev_arr):
             for X_mat, out_p in ((Xb_all, p_surv_b), (Xf_all, p_surv_f)):
                 tr_df = X_mat.iloc[tr_i].copy()
-                # Drop any zero-variance dummy column in this fold
                 keep_c = [c for c in tr_df.columns if tr_df[c].std() > 1e-8]
                 tr_df = tr_df[keep_c].copy()
                 tr_df["T"] = t_arr[tr_i]
@@ -1960,28 +2209,53 @@ def main() -> None:
         p_all_24 = km_event_prob_at_t(t_arr, ev_arr, 24.0)
         dca_grid = []
         N_all = len(sub_all)
-        for pt in [0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60]:
+
+        def _surv_nb_arr(times_v, events_v, probs_v, pt_val):
+            w_val = pt_val / (1.0 - pt_val)
+            m = probs_v >= pt_val
+            frac = float(m.mean())
+            if frac <= 0.0:
+                return 0.0
+            p_ev_m = km_event_prob_at_t(times_v[m], events_v[m], 24.0)
+            return frac * (p_ev_m - (1.0 - p_ev_m) * w_val)
+
+        # Bootstrap 95% CIs for ΔNB at key thresholds & IPCW AUC/Brier + binary AUROC/NRI/IDI
+        rng_b = np.random.default_rng(42)
+        boot_indices = [rng_b.integers(0, N_all, size=N_all) for _ in range(n_boot)]
+        key_pts = [0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60]
+        boot_dnb = {pt: [] for pt in key_pts}
+        for bi in boot_indices[:min(n_boot, 250)]:
+            tb, eb, pbb, pfb = t_arr[bi], ev_arr[bi], p_surv_b[bi], p_surv_f[bi]
+            for pt in key_pts:
+                boot_dnb[pt].append(_surv_nb_arr(tb, eb, pfb, pt) - _surv_nb_arr(tb, eb, pbb, pt))
+
+        for pt in key_pts:
             w = pt / (1.0 - pt)
             nb_all = p_all_24 - (1.0 - p_all_24) * w
-            def _surv_nb(probs: np.ndarray) -> float:
-                m = probs >= pt
-                frac = float(m.mean())
-                if frac <= 0.0:
-                    return 0.0
-                p_ev_m = km_event_prob_at_t(t_arr[m], ev_arr[m], 24.0)
-                return frac * (p_ev_m - (1.0 - p_ev_m) * w)
-            nb_b = _surv_nb(p_surv_b)
-            nb_f = _surv_nb(p_surv_f)
+            nb_b = _surv_nb_arr(t_arr, ev_arr, p_surv_b, pt)
+            nb_f = _surv_nb_arr(t_arr, ev_arr, p_surv_f, pt)
+            dnb_lo, dnb_hi = np.percentile(boot_dnb[pt], [2.5, 97.5])
             dca_grid.append({
                 "threshold": pt, "treat_all": round(nb_all, 4), "treat_none": 0.0,
                 "driver_only_model": round(nb_b, 4), "driver_plus_modifiers": round(nb_f, 4),
                 "delta_nb": round(nb_f - nb_b, 4),
+                "delta_nb_ci_lo": round(float(dnb_lo), 4), "delta_nb_ci_hi": round(float(dnb_hi), 4),
             })
 
-        # (B) 5-Fold Stratified OOF Binary 24-Month Discrimination & Reclassification (ZERO in-sample overfitting!)
+        # (B) IPCW Time-Dependent 24-Month AUC & Brier Score across ALL N patients (no censoring drop!)
+        ipcw_auc_b, ipcw_br_b = ipcw_auc_brier_at_t(t_arr, ev_arr, p_surv_b, 24.0)
+        ipcw_auc_f, ipcw_br_f = ipcw_auc_brier_at_t(t_arr, ev_arr, p_surv_f, 24.0)
+        b_ipcw_dauc, b_ipcw_dbr = [], []
+        for bi in boot_indices[:min(n_boot, 250)]:
+            ab, bb = ipcw_auc_brier_at_t(t_arr[bi], ev_arr[bi], p_surv_b[bi], 24.0)
+            af, bf = ipcw_auc_brier_at_t(t_arr[bi], ev_arr[bi], p_surv_f[bi], 24.0)
+            if np.isfinite(ab) and np.isfinite(af):
+                b_ipcw_dauc.append(af - ab)
+                b_ipcw_dbr.append(bf - bb)
+
+        # (C) 5-Fold Stratified OOF Binary 24-Month Discrimination & Reclassification (with 500-boot 95% CIs!)
         eval_mask = ((sub_all["os_mo"] >= 24.0) | ((sub_all["os_ev"] == 1) & (sub_all["os_mo"] <= 24.0))).values
         y24 = ((sub_all.loc[eval_mask, "os_ev"] == 1) & (sub_all.loc[eval_mask, "os_mo"] <= 24.0)).astype(int).values
-        # Use the exact 5-fold OOF survival probabilities p_surv_b / p_surv_f evaluated on the 24m known-outcome subset!
         pb_e = p_surv_b[eval_mask]
         pf_e = p_surv_f[eval_mask]
         auc_b, auc_f = float(roc_auc_score(y24, pb_e)), float(roc_auc_score(y24, pf_e))
@@ -1992,21 +2266,45 @@ def main() -> None:
         cat_b, cat_f = (pb_e >= thr_cat).astype(int), (pf_e >= thr_cat).astype(int)
         nri_cat = float(((cat_f[ev_m] > cat_b[ev_m]).mean() - (cat_f[ev_m] < cat_b[ev_m]).mean()) + ((cat_f[nev_m] < cat_b[nev_m]).mean() - (cat_f[nev_m] > cat_b[nev_m]).mean()))
         idi = float((pf_e[ev_m].mean() - pf_e[nev_m].mean()) - (pb_e[ev_m].mean() - pb_e[nev_m].mean()))
+
+        b_dauc, b_nri, b_idi = [], [], []
+        n_ev24 = len(y24)
+        for _ in range(n_boot):
+            bi2 = rng_b.integers(0, n_ev24, size=n_ev24)
+            yb, pbb2, pfb2 = y24[bi2], pb_e[bi2], pf_e[bi2]
+            if yb.sum() < 5 or (1 - yb).sum() < 5:
+                continue
+            b_dauc.append(float(roc_auc_score(yb, pfb2) - roc_auc_score(yb, pbb2)))
+            em2, nem2 = (yb == 1), (yb == 0)
+            b_nri.append(float(((pfb2[em2] > pbb2[em2]).mean() - (pfb2[em2] < pbb2[em2]).mean()) + ((pfb2[nem2] < pbb2[nem2]).mean() - (pfb2[nem2] > pbb2[nem2]).mean())))
+            b_idi.append(float((pfb2[em2].mean() - pfb2[nem2].mean()) - (pbb2[em2].mean() - pbb2[nem2].mean())))
+
         t_cnt = sub_all["mod_tier_5"].value_counts().to_dict()
         return {
             "label": label, "n_total_dca": int(N_all), "km_24m_event_pct": round(100.0 * p_all_24, 1),
+            "baseline_covariates": base_covs + dum_cols,
             "n_24m_eval": int(len(y24)), "events_24m": int(y24.sum()), "event_rate_pct": round(100.0 * float(y24.mean()), 1),
             "auroc_base": round(auc_b, 4), "auroc_full": round(auc_f, 4), "delta_auroc": round(auc_f - auc_b, 4),
+            "delta_auroc_ci_lo": round(float(np.percentile(b_dauc, 2.5)), 4), "delta_auroc_ci_hi": round(float(np.percentile(b_dauc, 97.5)), 4),
             "brier_base": round(br_b, 4), "brier_full": round(br_f, 4),
-            "nri_continuous": round(nri_cont, 4), "nri_categorical_35": round(nri_cat, 4), "idi": round(idi, 4),
+            "ipcw_auc_base": round(ipcw_auc_b, 4), "ipcw_auc_full": round(ipcw_auc_f, 4), "delta_ipcw_auc": round(ipcw_auc_f - ipcw_auc_b, 4),
+            "delta_ipcw_auc_ci_lo": round(float(np.percentile(b_ipcw_dauc, 2.5)), 4), "delta_ipcw_auc_ci_hi": round(float(np.percentile(b_ipcw_dauc, 97.5)), 4),
+            "ipcw_brier_base": round(ipcw_br_b, 4), "ipcw_brier_full": round(ipcw_br_f, 4), "delta_ipcw_brier": round(ipcw_br_f - ipcw_br_b, 4),
+            "delta_ipcw_brier_ci_lo": round(float(np.percentile(b_ipcw_dbr, 2.5)), 4), "delta_ipcw_brier_ci_hi": round(float(np.percentile(b_ipcw_dbr, 97.5)), 4),
+            "nri_continuous": round(nri_cont, 4),
+            "nri_continuous_ci_lo": round(float(np.percentile(b_nri, 2.5)), 4), "nri_continuous_ci_hi": round(float(np.percentile(b_nri, 97.5)), 4),
+            "nri_categorical_35": round(nri_cat, 4),
+            "idi": round(idi, 4),
+            "idi_ci_lo": round(float(np.percentile(b_idi, 2.5)), 4), "idi_ci_hi": round(float(np.percentile(b_idi, 97.5)), 4),
             "tier_counts": {k: int(v) for k, v in t_cnt.items()},
             "dca_grid": dca_grid,
         }
 
     cu_msk = compute_oof_dca_nri(surv_drv, "MSK-CHORD Driver+ 24-Month Mortality (5-Fold OOF Survival DCA)", is_external=False)
-    cu_ext = compute_oof_dca_nri(ext_pool_df[(ext_pool_df["is_hypermut"] == 0) & (ext_pool_df["any_driver"] == 1)], "Pooled 5 Non-MSK External Driver+ (Frozen MSK LP, 5-Fold OOF Survival DCA)", is_external=True)
-    print(f"\n[TRIPOD+AI OOF Clinical Utility] MSK-CHORD (N_DCA={cu_msk['n_total_dca']:,}): OOF AUROC {cu_msk['auroc_base']:.3f}->{cu_msk['auroc_full']:.3f} (+{cu_msk['delta_auroc']:.3f}), cont-NRI={cu_msk['nri_continuous']:+.3f}, IDI={cu_msk['idi']:+.3f}")
-    print(f"[TRIPOD+AI OOF Clinical Utility] Non-MSK Ext (N_DCA={cu_ext['n_total_dca']:,}, Frozen LP): OOF AUROC {cu_ext['auroc_base']:.3f}->{cu_ext['auroc_full']:.3f} ({cu_ext['delta_auroc']:+.3f}), cont-NRI={cu_ext['nri_continuous']:+.3f}, IDI={cu_ext['idi']:+.3f}")
+    cu_ext = compute_oof_dca_nri(ext_pool_df[(ext_pool_df["is_hypermut"] == 0) & (ext_pool_df["any_driver"] == 1)], "Pooled 5 Non-MSK External Driver+ (Driver-Matched Baseline + Frozen MSK LP, 5-Fold OOF Survival DCA)", is_external=True, include_ext_driver=True)
+    cu_ext_nodrv = compute_oof_dca_nri(ext_pool_df[(ext_pool_df["is_hypermut"] == 0) & (ext_pool_df["any_driver"] == 1)], "Pooled 5 Non-MSK External Driver+ (Legacy No-Driver Baseline Sensitivity)", is_external=True, include_ext_driver=False, n_boot=200)
+    print(f"\n[TRIPOD+AI OOF Clinical Utility] MSK-CHORD (N_DCA={cu_msk['n_total_dca']:,}): OOF AUROC {cu_msk['auroc_base']:.3f}->{cu_msk['auroc_full']:.3f} (+{cu_msk['delta_auroc']:.3f}, IPCW AUC {cu_msk['ipcw_auc_base']:.3f}->{cu_msk['ipcw_auc_full']:.3f}), cont-NRI={cu_msk['nri_continuous']:+.3f}, IDI={cu_msk['idi']:+.3f}")
+    print(f"[TRIPOD+AI OOF Clinical Utility] Non-MSK Ext Driver-Matched (N_DCA={cu_ext['n_total_dca']:,}, Frozen LP): OOF AUROC {cu_ext['auroc_base']:.3f}->{cu_ext['auroc_full']:.3f} ({cu_ext['delta_auroc']:+.3f}, 95% CI {cu_ext['delta_auroc_ci_lo']:+.3f} to {cu_ext['delta_auroc_ci_hi']:+.3f}; IPCW AUC {cu_ext['ipcw_auc_base']:.3f}->{cu_ext['ipcw_auc_full']:.3f}), cont-NRI={cu_ext['nri_continuous']:+.3f}, IDI={cu_ext['idi']:+.3f}")
 
     # =========================================================================
     # 9. 28-SPECIFICATION MULTIVERSE SENSITIVITY GRID (Figure S2 / Table S6)
@@ -2104,8 +2402,16 @@ def main() -> None:
     ori_glmm["age_clean"] = ori_glmm["age"].fillna(ori_glmm["age"].median())
     ori_glmm[["PATIENT_ID", "lineage", "any_driver", "is_met_int", "tmb_log", "pur_clean", "age_clean", "is_male", "mod_TP53", "mod_STK11", "mod_KEAP1", "mod_CDKN2A", "mod_MDM2"]].to_csv(R_IN_DIR / "origimed_met_glmm.csv", index=False)
 
-    surv_drv[["PATIENT_ID", "lineage", "primary_driver", "tx_user_type", "tgt_start_day", "entry_mo", "exit_diag_mo", "os_mo", "os_ev", "is_male", "is_met_clean", "is_smoker", "age_at_dx_m50", "mod_TP53", "mod_STK11", "mod_KEAP1", "mod_CDKN2A", "mod_MDM2", "mod_WGD", "mod_1", "mod_2p", "mod6_1", "mod6_2p"]].to_csv(R_IN_DIR / "msk_chord_drv_surv.csv", index=False)
+    surv_drv["is_confirmed_mss"] = ((surv_drv["MSI_TYPE"].astype(str) == "Stable") & surv_drv["tmb"].notna() & (surv_drv["tmb"] < 20.0)).astype(int)
+    surv_drv[["PATIENT_ID", "lineage", "primary_driver", "tx_user_type", "tgt_start_day", "entry_mo", "exit_diag_mo", "os_mo", "os_ev", "is_male", "is_met_clean", "is_smoker", "age_at_dx_m50", "is_confirmed_mss", "mod_TP53", "mod_STK11", "mod_KEAP1", "mod_CDKN2A", "mod_MDM2", "mod_WGD", "mod_1", "mod_2p", "mod6_1", "mod6_2p"]].to_csv(R_IN_DIR / "msk_chord_drv_surv.csv", index=False)
     tgt_coh[["PATIENT_ID", "lineage", "primary_driver", "tx_user_type", "tgt_dur_mo", "ttd_event", "fc30_dur_mo", "fc30_event", "fc60_dur_mo", "fc60_event", "fc90_dur_mo", "fc90_event", "mod_tier_5", "mod_1", "mod_2p", "is_male", "is_met_clean"]].to_csv(R_IN_DIR / "msk_chord_tgt_ttd.csv", index=False)
+    # Export competing-risks table for metastatic initiators (n=371): 0=censored, 1=discontinued alive, 2=death on tx/within 30.4d
+    nu_met_cr = nu_met_sub.copy()
+    nu_met_cr["cr_status"] = np.where(
+        nu_met_cr["fc60_event"] == 0, 0,
+        np.where((nu_met_cr["os_ev"] == 1) & ((nu_met_cr["last_fu_day"] - nu_met_cr["fc60_stop_day"]) <= 30.4375), 2, 1),
+    ).astype(int)
+    nu_met_cr[["PATIENT_ID", "lineage", "primary_driver", "fc60_dur_mo", "fc60_event", "cr_status", "mod_tier_5", "mod_1", "mod_2p", "is_male"]].to_csv(R_IN_DIR / "msk_chord_met_nu_cr.csv", index=False)
     tv_df.to_csv(R_IN_DIR / "msk_chord_tv_tgt.csv", index=False)
     pw_df.to_csv(R_IN_DIR / "msk_chord_piecewise_ph.csv", index=False)
     kras_braf_tv_df.to_csv(R_IN_DIR / "msk_chord_kras_braf_newuser.csv", index=False)
@@ -2126,7 +2432,7 @@ def main() -> None:
     ext_r["risk_lp"] = sum(frozen_betas[m] * ext_r[f"mod_{m}"].astype(float) for m in MOD_GENE_5)
     ev_lin_r = ext_r.groupby("lineage")["os_ev"].sum()
     ext_r["lineage_clean"] = np.where(ext_r["lineage"].isin(ev_lin_r[ev_lin_r >= 5].index), ext_r["lineage"], "Other Solid")
-    ext_r[["PATIENT_ID", "COHORT", "lineage", "lineage_clean", "os_mo", "os_ev", "age", "is_male", "mod_1", "mod_2p", "risk_lp"]].to_csv(R_IN_DIR / "ext_nonmsk_drv_os.csv", index=False)
+    ext_r[["PATIENT_ID", "COHORT", "lineage", "lineage_clean", "primary_driver", "os_mo", "os_ev", "age", "is_male", "mod_1", "mod_2p", "risk_lp"]].to_csv(R_IN_DIR / "ext_nonmsk_drv_os.csv", index=False)
 
     # Lock python_requirements.lock
     freeze_out = subprocess.run([sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True).stdout
@@ -2134,7 +2440,7 @@ def main() -> None:
     (VER_DIR / "python_requirements.lock").write_text(freeze_out, encoding="utf-8")
 
     master = {
-        "study_id": "Article63_P17_v32",
+        "study_id": "PanCancer_Actionable_Driver_CoMutation_v51",
         "inventory": {
             "msk50k_patients": int(len(m50_pt)),
             "msk50k_samples": int(len(m50_s)),
@@ -2174,6 +2480,8 @@ def main() -> None:
             "mdm2_in_tp53wt_driver_cox_lt": cox_mdm2_tp53wt,
         },
         "east_asian_vs_western": ea_vs_west,
+        "east_asian_vs_western_nsclc": ea_vs_west_nsclc,
+        "msk50k_lex_dedup_sensitivity": msk50k_lex_dedup_sens,
         "primary_vs_metastasis": {
             "msk50k_all_mss": met_msk50k_all,
             "msk50k_driver_mss": met_msk50k_drv,
@@ -2211,7 +2519,7 @@ def main() -> None:
         "negative_controls": neg_ctrl,
         "frozen_msk_betas": frozen_betas,
         "external_non_msk_validation": ext_val,
-        "clinical_utility": {"msk_chord": cu_msk, "non_msk_external": cu_ext},
+        "clinical_utility": {"msk_chord": cu_msk, "non_msk_external": cu_ext, "non_msk_external_no_driver": cu_ext_nodrv},
         "multiverse_28": mv_specs,
     }
 

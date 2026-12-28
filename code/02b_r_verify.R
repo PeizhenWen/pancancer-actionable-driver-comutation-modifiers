@@ -1,13 +1,15 @@
 #!/usr/bin/env Rscript
-# Independent R 4.5.3 Dual-Engine Cross-Verification for Article 63 (P17) — final:
-# 1. Callable-verified same-patient same-lineage 1:1 Primary-vs-Metastasis exact McNemar + 5-mod BH + RD + unconditioned driver concordance
+# Independent R 4.5.3 Dual-Engine Cross-Verification — final:
+# 1. Callable-verified same-patient same-lineage 1:1 Primary-vs-Metastasis exact McNemar + 5-mod BH + RD + bidirectional driver concordance
 # 2. Mixed-effects GLMMs (MSK-50K & OrigiMed)
-# 3. MSK-CHORD left-truncated 5-mod, 6-mod WGD, smoking-adj NSCLC, baseline AGE_AT_DX, AND Prevalent vs New-User Time-Varying Cox + TTD
-# 4. External Non-MSK cohort-stratified & within-lineage calibration + KRAS G12C / BRAF V600E new-user interaction parity
+# 3. MSK-CHORD left-truncated 5-mod, 6-mod WGD, smoking-adj NSCLC, confirmed MSS, baseline diagnosis-age, AND Prevalent vs Initiator Time-Varying Cox + TTD
+# 4. Competing-risks decomposition (Fine-Gray subdistribution hazards via cmprsk::crr + cause-specific Cox) for metastatic initiators (n=371)
+# 5. External Non-MSK cohort-stratified & within-lineage calibration + KRAS G12C / BRAF V600E initiator interaction parity
 
 suppressPackageStartupMessages({
   library(survival)
   library(lme4)
+  library(cmprsk)
   library(jsonlite)
   library(dplyr)
 })
@@ -164,6 +166,9 @@ fit_nsclc_smk <- coxph(Surv(entry_mo, exit_diag_mo, os_ev) ~ mod_1 + mod_2p + is
 agedx_df <- drv_df[!is.na(drv_df$age_at_dx_m50), ]
 fit_agedx_lt <- coxph(Surv(entry_mo, exit_diag_mo, os_ev) ~ mod_1 + mod_2p + age_at_dx_m50 + is_male + is_met_clean + lineage + primary_driver, data = agedx_df)
 
+conf_mss_df <- drv_df[!is.na(drv_df$is_confirmed_mss) & drv_df$is_confirmed_mss == 1, ]
+fit_conf_mss_lt <- coxph(Surv(entry_mo, exit_diag_mo, os_ev) ~ mod_1 + mod_2p + is_male + is_met_clean + lineage + primary_driver, data = conf_mss_df)
+
 zph_tier <- tryCatch({
   z <- cox.zph(fit_tier_lt)
   list(mod_1_p = as.numeric(z$table["mod_1", "p"]), mod_2p_p = as.numeric(z$table["mod_2p", "p"]), global_p = as.numeric(z$table["GLOBAL", "p"]))
@@ -174,7 +179,7 @@ tv_df$lineage <- factor(tv_df$lineage)
 tv_df$primary_driver <- factor(tv_df$primary_driver)
 fit_tv_lt <- coxph(Surv(tstart_d, tstop_d, event) ~ mod_1 + mod_2p + tx_tv + tx_x_mod1 + tx_x_mod2p + is_male + is_met_clean + lineage + primary_driver, data = tv_df)
 
-# final Prevalent vs New-User Time-Varying Cox models
+# v3.2 Prevalent vs New-User Time-Varying Cox models
 fit_tv_5m_pn <- coxph(Surv(tstart_d, tstop_d, event) ~ mod_TP53 + mod_STK11 + mod_KEAP1 + mod_CDKN2A + mod_MDM2 + tx_prev + tx_new + is_male + is_met_clean + lineage + primary_driver, data = tv_df)
 fit_tv_tier_pn <- coxph(Surv(tstart_d, tstop_d, event) ~ mod_1 + mod_2p + tx_prev + tx_new + prev_x_mod1 + prev_x_mod2p + new_x_mod1 + new_x_mod2p + is_male + is_met_clean + lineage + primary_driver, data = tv_df)
 
@@ -239,6 +244,39 @@ sf_r0 <- survfit(Surv(time_mo, event) ~ 1, data = rm_df[rm_df$mod_2p == 0, ], we
 r1_36 <- as.numeric(summary(sf_r1, rmean = 36)$table["rmean"])
 r0_36 <- as.numeric(summary(sf_r0, rmean = 36)$table["rmean"])
 
+cat("[R 4b/5] Cross-verifying Metastatic Initiator Competing Risks (Cause-Specific Cox + Fine-Gray cmprsk::crr)...\n")
+cr_df <- read.csv(file.path(rin_dir, "msk_chord_met_nu_cr.csv"), stringsAsFactors = FALSE)
+cr_df$lineage <- factor(cr_df$lineage)
+cr_df$primary_driver <- factor(cr_df$primary_driver)
+fit_cs_disc <- coxph(Surv(fc60_dur_mo, cr_status == 1) ~ mod_1 + mod_2p + is_male + strata(lineage, primary_driver), data = cr_df)
+fit_cs_death <- coxph(Surv(fc60_dur_mo, cr_status == 2) ~ mod_1 + mod_2p + is_male + strata(lineage, primary_driver), data = cr_df)
+
+# Fine-Gray subdistribution hazard model (adjusted for mod_1, mod_2p, is_male, primary_driver; collapse sparse lineages <15)
+lin_tab <- table(cr_df$lineage)
+cr_df$lin_fg <- factor(ifelse(as.character(cr_df$lineage) %in% names(lin_tab)[lin_tab >= 15], as.character(cr_df$lineage), "Other"))
+X_fg <- model.matrix(~ mod_1 + mod_2p + is_male + lin_fg + primary_driver, data = cr_df)[, -1, drop = FALSE]
+# Drop any collinear / zero-variance columns
+keep_fg <- apply(X_fg, 2, function(z) sd(z) > 1e-8)
+X_fg <- X_fg[, keep_fg, drop = FALSE]
+ext_crr <- function(fit_crr, term) {
+  sm <- summary(fit_crr)$coef
+  ci <- summary(fit_crr)$conf.int
+  if (!(term %in% rownames(sm))) return(NULL)
+  list(
+    shr = round(as.numeric(ci[term, "exp(coef)"]), 4),
+    shr_raw = as.numeric(ci[term, "exp(coef)"]),
+    ci_lo = round(as.numeric(ci[term, "2.5%"]), 4),
+    ci_hi = round(as.numeric(ci[term, "97.5%"]), 4),
+    p = as.numeric(sm[term, "p-value"])
+  )
+}
+crr_disc <- crr(ftime = cr_df$fc60_dur_mo, fstatus = cr_df$cr_status, cov1 = X_fg, failcode = 1, cencode = 0)
+crr_death <- crr(ftime = cr_df$fc60_dur_mo, fstatus = cr_df$cr_status, cov1 = X_fg, failcode = 2, cencode = 0)
+# Also unadjusted / tier-only Fine-Gray (mod_1 + mod_2p + is_male) for stability
+X_fg_min <- model.matrix(~ mod_1 + mod_2p + is_male, data = cr_df)[, -1, drop = FALSE]
+crr_disc_min <- crr(ftime = cr_df$fc60_dur_mo, fstatus = cr_df$cr_status, cov1 = X_fg_min, failcode = 1, cencode = 0)
+crr_death_min <- crr(ftime = cr_df$fc60_dur_mo, fstatus = cr_df$cr_status, cov1 = X_fg_min, failcode = 2, cencode = 0)
+
 cat("[R 5/5] Cross-verifying Cohort-Stratified & Within-Lineage External Non-MSK Calibration...\n")
 ext_df <- read.csv(file.path(rin_dir, "ext_nonmsk_drv_os.csv"), stringsAsFactors = FALSE)
 ext_df$lineage <- factor(ext_df$lineage)
@@ -279,6 +317,7 @@ out_r <- list(
     cox_tier_seq = list(mod_1 = ext_cox(fit_tier_seq, "mod_1"), mod_2p = ext_cox(fit_tier_seq, "mod_2p")),
     cox_nsclc_smk = list(mod_1 = ext_cox(fit_nsclc_smk, "mod_1"), mod_2p = ext_cox(fit_nsclc_smk, "mod_2p")),
     cox_agedx_overlap = list(n = nrow(agedx_df), mod_2p = ext_cox(fit_agedx_lt, "mod_2p")),
+    cox_confirmed_mss = list(n = nrow(conf_mss_df), events = sum(conf_mss_df$os_ev), mod_1 = ext_cox(fit_conf_mss_lt, "mod_1"), mod_2p = ext_cox(fit_conf_mss_lt, "mod_2p")),
     cox_tv_lt = list(mod_2p = ext_cox(fit_tv_lt, "mod_2p"), tx_tv = ext_cox(fit_tv_lt, "tx_tv"), tx_x_mod2p = ext_cox(fit_tv_lt, "tx_x_mod2p")),
     cox_tv_5mod_pn = list(
       mod_TP53 = ext_cox(fit_tv_5m_pn, "mod_TP53"), mod_STK11 = ext_cox(fit_tv_5m_pn, "mod_STK11"),
@@ -327,7 +366,19 @@ out_r <- list(
     nu_met_fc60_km_2plus = round(as.numeric(summary(sf_fc60_2)$table["median"]), 2),
     nu_met_fc60_km_2plus_raw = as.numeric(summary(sf_fc60_2)$table["median"]),
     nu_met_fc60_cox_mod2p = ext_cox(fit_ttd_nu_met_fc60, "mod_2p"),
-    pu_cox_ttd_mod2p = ext_cox(fit_ttd_pu, "mod_2p")
+    pu_cox_ttd_mod2p = ext_cox(fit_ttd_pu, "mod_2p"),
+    competing_risks_fc60 = list(
+      n = nrow(cr_df),
+      n_ongoing_cens = sum(cr_df$cr_status == 0),
+      n_disc_alive = sum(cr_df$cr_status == 1),
+      n_death_ontx_30d = sum(cr_df$cr_status == 2),
+      cs_cox_disc_alive_mod2p = ext_cox(fit_cs_disc, "mod_2p"),
+      cs_cox_death_ontx_mod2p = ext_cox(fit_cs_death, "mod_2p"),
+      fg_crr_disc_alive_adj = list(mod_1 = ext_crr(crr_disc, "mod_1"), mod_2p = ext_crr(crr_disc, "mod_2p")),
+      fg_crr_death_ontx_adj = list(mod_1 = ext_crr(crr_death, "mod_1"), mod_2p = ext_crr(crr_death, "mod_2p")),
+      fg_crr_disc_alive_min = list(mod_1 = ext_crr(crr_disc_min, "mod_1"), mod_2p = ext_crr(crr_disc_min, "mod_2p")),
+      fg_crr_death_ontx_min = list(mod_1 = ext_crr(crr_death_min, "mod_1"), mod_2p = ext_crr(crr_death_min, "mod_2p"))
+    )
   ),
   rmst_mod2_vs_0_36m_r = list(rmst_mod2 = round(r1_36, 2), rmst_0wt = round(r0_36, 2), delta_rmst = round(r1_36 - r0_36, 2), delta_rmst_raw = as.numeric(r1_36 - r0_36)),
   ext_nonmsk_pooled_r = list(
@@ -344,5 +395,5 @@ out_r <- list(
   )
 )
 
-write_json(out_r, file.path(res_dir, "r_p17_verification.json"), auto_unbox = TRUE, pretty = TRUE, digits = 12)
-cat("[R DONE] Verified all final models!\n")
+write_json(out_r, file.path(res_dir, "r_verification.json"), auto_unbox = TRUE, pretty = TRUE, digits = 12)
+cat("[R DONE] Verified all final models including Fine-Gray competing risks and confirmed MSS!\n")

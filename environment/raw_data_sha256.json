@@ -1,0 +1,219 @@
+{
+  "generated_utc": "2026-12-14T09:19:03.308421+00:00",
+  "total_files": 53,
+  "total_bytes": 105623614,
+  "files": {
+    "coadread_dfci_2016/clinical_patient.tsv": {
+      "sha256": "539325138a651669e6998a7684323d71160a69c82d04d6f3c7669b76c8734d5a",
+      "bytes": 36231
+    },
+    "coadread_dfci_2016/clinical_sample.tsv": {
+      "sha256": "51be5c0e0ff52a16de1e025f9c254f48c9a086ea3284fdeded0defc2e4b67019",
+      "bytes": 94635
+    },
+    "coadread_dfci_2016/mutations_20g.tsv": {
+      "sha256": "769fa7fcdf3adefcc0635d8648856ae805b85c9e69c86bf93b1fa62fae7fc91a",
+      "bytes": 296086
+    },
+    "download_manifest.json": {
+      "sha256": "19226dbf938080a75ab1273afaa55f8fa74bdf09d060f113581c74696473cc88",
+      "bytes": 4589
+    },
+    "luad_oncosg_2020/clinical_patient.tsv": {
+      "sha256": "ad0217b79b2a3b53f64d213ec6f8ebaefba704d1a853b5b561c12f4251a2362b",
+      "bytes": 36623
+    },
+    "luad_oncosg_2020/clinical_sample.tsv": {
+      "sha256": "416ce5274a3b09fa171918582d3ba8ff6b7d968526db55814979201affcc629f",
+      "bytes": 49692
+    },
+    "luad_oncosg_2020/cna_13g.tsv": {
+      "sha256": "fd5fca84528945f7bcef66828f232e57bfec2f70d476981502800281cace0843",
+      "bytes": 2896
+    },
+    "luad_oncosg_2020/mutations_20g.tsv": {
+      "sha256": "3ea2710dd7a6e9b2c4413c5c6196a318e9e500d333f3e1914fb02a0747b25ad9",
+      "bytes": 53107
+    },
+    "luad_oncosg_2020/sv_12g.tsv": {
+      "sha256": "e400570fbe6620024d53843af3b19bdf2bc3b574d168466229eef1b1e8e226c6",
+      "bytes": 895
+    },
+    "mel_dfci_2019/clinical_patient.tsv": {
+      "sha256": "3ac6b512ff79986e65b3ddbbb1559abbcc1dec6d51a92ca8cc52290a07a8d00a",
+      "bytes": 27613
+    },
+    "mel_dfci_2019/clinical_sample.tsv": {
+      "sha256": "43dc1af5351a3741662a9f0221f159e14afcf7673d2045f37e0895a991b6fe25",
+      "bytes": 20649
+    },
+    "mel_dfci_2019/cna_13g.tsv": {
+      "sha256": "d22feb81c25bd330f22a0d1263673ab828cd9b1f3a65d63252763bfe45d4b617",
+      "bytes": 2053
+    },
+    "mel_dfci_2019/mutations_20g.tsv": {
+      "sha256": "4c136a1561ed580fec7e1887fb3a1aa3685bfd90777016a616c62cbcecb825ce",
+      "bytes": 156746
+    },
+    "metastatic_solid_tumors_mich_2017/clinical_patient.tsv": {
+      "sha256": "036c2ef7b631980a6c840c2e66821d1e5e8ec791bf6de9aa1e68490ba3b7a0c8",
+      "bytes": 19203
+    },
+    "metastatic_solid_tumors_mich_2017/clinical_sample.tsv": {
+      "sha256": "3717babd6740373f8a32ac6a0fc31785cc20bfb7763e5250893342fb46251fca",
+      "bytes": 69946
+    },
+    "metastatic_solid_tumors_mich_2017/mutations_20g.tsv": {
+      "sha256": "1ff6e6bc6eb2a7fb8864fd5d27a7f59dbe58a9322f97fdcdd436dfb6c1a650a7",
+      "bytes": 123491
+    },
+    "metastatic_solid_tumors_mich_2017/sv_12g.tsv": {
+      "sha256": "4ff53ad484a5b1820aed949599077fbd2b6b2f7dd3e666f9045d511341d950ed",
+      "bytes": 3880
+    },
+    "msk_chord_2024/clinical_patient.tsv": {
+      "sha256": "d155fb6ca4c5ec318219364f8e86eac078567f099fc37b2c4d479816db0ee509",
+      "bytes": 4120644
+    },
+    "msk_chord_2024/clinical_sample.tsv": {
+      "sha256": "6caaa6fb5b3cc4e546a0cdaf348a18c363770871c3499918b3f8574bcfa77183",
+      "bytes": 6700602
+    },
+    "msk_chord_2024/cna_13g.tsv": {
+      "sha256": "d6ddaedc2aa7ac2eebe9e7e61f1426c23648a270e8537fed54239ed139262d0c",
+      "bytes": 246764
+    },
+    "msk_chord_2024/mutations_20g.tsv": {
+      "sha256": "d67f9c4e24f10b594a96d19a26fef59972498bd16ca00b61c110334dde2abc6a",
+      "bytes": 4768947
+    },
+    "msk_chord_2024/sv_12g.tsv": {
+      "sha256": "26d157141c113307c2f7bc660a050d0918fc358301a91ef798ca36a31db95664",
+      "bytes": 295770
+    },
+    "msk_chord_2024/timelines/data_timeline_diagnosis.txt": {
+      "sha256": "8f04ec6bf6d066bee2ad438bd083a59705c0b08ac4de1c7d89c090c1d598c780",
+      "bytes": 4405250
+    },
+    "msk_chord_2024/timelines/data_timeline_prior_meds.txt": {
+      "sha256": "48d16e93d49579e47b2ed40cd18e9219585e759200a90ddc9204f8e4dc8624b5",
+      "bytes": 1974828
+    },
+    "msk_chord_2024/timelines/data_timeline_progression.txt": {
+      "sha256": "fc13e24bd2dbed0d09e4b2b4620be7e129a1ec65dd7b455172ea2b0d1b5d2c95",
+      "bytes": 25417957
+    },
+    "msk_chord_2024/timelines/data_timeline_specimen.txt": {
+      "sha256": "4e38461a969314428fee1c7dd9b6885a6b3df69c73ab1f59a805a68640d8e273",
+      "bytes": 1076944
+    },
+    "msk_chord_2024/timelines/data_timeline_treatment.txt": {
+      "sha256": "d9e8198ead2d788cd74be80ffc3f8677d02d76d3e8101dd90bc53f69e4fc2329",
+      "bytes": 7137450
+    },
+    "msk_impact_50k_2026/clinical_patient.tsv": {
+      "sha256": "c2df0cfc284081047ab79c1bf0ef59c94a0b6903660155ccdf83ea1be84430d1",
+      "bytes": 6936541
+    },
+    "msk_impact_50k_2026/clinical_sample.tsv": {
+      "sha256": "1baa09b2dde5a9dd70fd17da473759da5ebf001307c40ef32df2d0cf6f422b92",
+      "bytes": 12610325
+    },
+    "msk_impact_50k_2026/cna_13g.tsv": {
+      "sha256": "e5869dfefff6a30a2bb6b688d56cf7cd0a88173b2068c5413a95a67e0f994e65",
+      "bytes": 832659
+    },
+    "msk_impact_50k_2026/mutations_20g.tsv": {
+      "sha256": "6275198c91d6ee57714cc52b01fe6e65bef2957b5b6ae028a8fd108354c1967d",
+      "bytes": 9575033
+    },
+    "msk_impact_50k_2026/sv_12g.tsv": {
+      "sha256": "8512136aeefc0124c27e8b3dc86e6d5765a49b5a6a8fafe9e5a0b3a8b2b532f3",
+      "bytes": 541504
+    },
+    "pan_origimed_2020/clinical_patient.tsv": {
+      "sha256": "ccadbb54d352ec119f6978a6c0b0fa4bc24ae9fcb998a6836664e0eff0ae6ff2",
+      "bytes": 477464
+    },
+    "pan_origimed_2020/clinical_sample.tsv": {
+      "sha256": "a49bf49edd6d4d70ff1e2b3e6ace711b2268858be23f8469995da15b83a3fba7",
+      "bytes": 1243275
+    },
+    "pan_origimed_2020/cna_13g.tsv": {
+      "sha256": "449fa3b0130fdfcc1cd37e7cea4e6bf9a5864f4f3bd1fc422bd3620d5b4f0c07",
+      "bytes": 80848
+    },
+    "pan_origimed_2020/mutations_20g.tsv": {
+      "sha256": "5d357d28c3e119034f1f633c30cdb2a4b6dca221d9f3b34c9450749534ff0f60",
+      "bytes": 1384227
+    },
+    "pan_origimed_2020/sv_12g.tsv": {
+      "sha256": "7e616b6a7d1fac96e8ce030aa91d30325fb1ffe02fef19ec93903196d087c3aa",
+      "bytes": 69750
+    },
+    "pancan_pcawg_2020/clinical_patient.tsv": {
+      "sha256": "49daba79543f1aeb3828012cdad11c9a3eb0d5af4b8a8bf934c73755b102e6d5",
+      "bytes": 186444
+    },
+    "pancan_pcawg_2020/clinical_sample.tsv": {
+      "sha256": "8c24445f8c1df87306b8f07fbeafa47d7d735e2a32c510ffa5024ed0ecbef8f4",
+      "bytes": 785885
+    },
+    "pancan_pcawg_2020/cna_13g.tsv": {
+      "sha256": "4c4aee771297c411a31e75803123941b5977dcaa7b3eff0b01eb0a3a7343b1e6",
+      "bytes": 82667
+    },
+    "pancan_pcawg_2020/mutations_20g.tsv": {
+      "sha256": "5827f954f05c3401c43348723a1f25fcde2c8925134ed7de409829f28ea19198",
+      "bytes": 516174
+    },
+    "pog570_bcgsc_2020/clinical_patient.tsv": {
+      "sha256": "8f75a9b22a81801b10102b34125470f2bceb32d2197ea65c4da09d3730e5adae",
+      "bytes": 38088
+    },
+    "pog570_bcgsc_2020/clinical_sample.tsv": {
+      "sha256": "bf2a1ab8239a6bd1657e637eac6c47640bf2aaf7a10634cb858b13cb97f86000",
+      "bytes": 77962
+    },
+    "pog570_bcgsc_2020/cna_13g.tsv": {
+      "sha256": "d1a78d144023d68f9800f9ec8a444c4152a169a49685f231c25901db25c86046",
+      "bytes": 9851
+    },
+    "pog570_bcgsc_2020/mutations_20g.tsv": {
+      "sha256": "f617ce31de4a72674d34c1aed1a4243a528f5f5ad66a9bbe840c23bb28c05ba2",
+      "bytes": 103685
+    },
+    "pog570_bcgsc_2020/sv_12g.tsv": {
+      "sha256": "bbbf52a30acbd9b1e6a279698878fb4680f94d196f96cf20d065c98543b26375",
+      "bytes": 7391
+    },
+    "tcga_pancan_2018/TCGA_ABSOLUTE_WGD_mastercalls.tsv": {
+      "sha256": "f430a975433d82e0098d7405619d4f12a0c765fcd97e7d63cc9b1de7f2d763cd",
+      "bytes": 901812
+    },
+    "tcga_pancan_2018/TCGA_CDR_Survival_S1_20171025.tsv": {
+      "sha256": "a5e704158bb5c51cded8a368accd999dfb259d428e88bbb0c4386078c5df9617",
+      "bytes": 2419504
+    },
+    "tcga_pancan_2018/tcga32_clinical_patient.tsv": {
+      "sha256": "775febbbea2355f896f46bcd2e9560e67fd77aa8d6d5c71ad9e88969d6b20898",
+      "bytes": 3172049
+    },
+    "tcga_pancan_2018/tcga32_clinical_sample.tsv": {
+      "sha256": "42679274a187e70e1d673108ddc9ec2bf07fdb46351b22cb34c358263a6f0d0d",
+      "bytes": 2268459
+    },
+    "tcga_pancan_2018/tcga32_cna_13g.tsv": {
+      "sha256": "6f0687a4d728f5c613aa284a1b473ad6b16615262ad98153de0e4108e356b773",
+      "bytes": 269498
+    },
+    "tcga_pancan_2018/tcga32_mutations_20g.tsv": {
+      "sha256": "d7a5c00fbbc0668fc4937b8a20061ee44c86c3de66c1664954d9521ba8329048",
+      "bytes": 3856965
+    },
+    "tcga_pancan_2018/tcga32_sv_12g.tsv": {
+      "sha256": "c729c240a6a47244a0b981cdf5b18c82846c1a637ec28d958fa1b75046df1ab3",
+      "bytes": 32063
+    }
+  }
+}

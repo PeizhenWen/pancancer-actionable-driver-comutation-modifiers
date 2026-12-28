@@ -1,42 +1,53 @@
 {
-  "total_files": 7,
-  "code_files": 5,
+  "total_files": 9,
+  "code_files": 6,
   "results_files": 2,
+  "raw_data_manifest_files": 53,
   "files": [
     {
       "path": "code/01_download_full_data.py",
-      "bytes": 24989,
-      "sha256": "83a5be3dcfd66af25695af2038402fac3d35e4b8eff1378ae364548a31f822f6"
+      "bytes": 25055,
+      "sha256": "52c554ff4b956ebbf9f5cf7dbda01a2dd7dc255f3ab399aa45b00a9fd382b839"
     },
     {
-      "path": "code/02_analyze_p17.py",
-      "bytes": 147626,
-      "sha256": "038e91f4c2ac3973f3f720578d7f5bde05fdda3498c245b9edddee2d9808bfad"
+      "path": "code/02_analyze_cohorts.py",
+      "bytes": 166178,
+      "sha256": "23ffb5f6ea6b894efb7ce9bb7a6c424729e770500ef13228f9f8be637f5e139f"
     },
     {
-      "path": "code/02b_r_p17_verify.R",
-      "bytes": 20036,
-      "sha256": "cb2d65fa646c4bffd726041be4df11cc103e89620f9d660853d5eb3f78ca90f5"
+      "path": "code/02b_r_verify.R",
+      "bytes": 23597,
+      "sha256": "9539004c82ccff04cfe113f390906ad854b3c6618e60f71b8a2fde17ec392bb1"
     },
     {
       "path": "code/02c_merge_r_parity.py",
-      "bytes": 8984,
-      "sha256": "8ee48391af29eb701657d73c61347723556ae600d48908483cbbc0a45a8e9b45"
+      "bytes": 9951,
+      "sha256": "06e329ef7def8239ac0a66dd70d968b448fd296ad6bf0b2d9cb2dde177ce21b0"
+    },
+    {
+      "path": "code/02d_supplemental_audits.py",
+      "bytes": 38930,
+      "sha256": "d451bdd48944ebe3a97b5a9c42786d77c8cc3716382f5ebdc0d6a61018b88c8b"
     },
     {
       "path": "code/04_make_figures.py",
-      "bytes": 37959,
-      "sha256": "a5104ba8a0722bd08df3f2c0689d51846baf0cc1ef2b96d80b6aa8c2db5b77e4"
+      "bytes": 38189,
+      "sha256": "925fa1c23d15eb0aa434611d03b573a8762bba9f76596ee9adc7785bdc25fbc6"
+    },
+    {
+      "path": "environment/raw_data_sha256.json",
+      "bytes": 8615,
+      "sha256": "50cb93da386d3d410896a874bc8dc507e51fa28d0717c2e545a1a4f283d5265e"
     },
     {
       "path": "results/master_results.json",
-      "bytes": 325473,
-      "sha256": "c651eba9f1b503357f986e5574436e50617766761630f9e05275dd2258d1eef8"
+      "bytes": 391982,
+      "sha256": "5dc1828593af73b0474dd13875aed1d9ee02080a66d41dabac522fb16c599948"
     },
     {
-      "path": "results/r_p17_verification.json",
-      "bytes": 28065,
-      "sha256": "3ac33abe03005806242e2e8aaa7eb6ead05878bbbc23e69f7a8137e86f60fcae"
+      "path": "results/r_verification.json",
+      "bytes": 30647,
+      "sha256": "4583740cec22e0783e7c667b27255bb6e47ad4a0558916cb0f6ef955f662b1e3"
     }
   ]
 }

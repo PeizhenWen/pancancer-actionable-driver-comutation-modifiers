@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-final Print-Scale Vector Figure Suite for Article 63 (3 Main + 2 Supplementary Figures).
-- Strict Double-column print width <= 180 mm (7.0 in = 177.8 mm = 504 pt)
+final Print-Scale Vector Figure Suite (strictly 3 Main + 2 Supp Figures).
+- Strict Nature Portfolio double-column print width <= 180 mm (7.0 in = 177.8 mm = 504 pt)
 - Lowercase bold panel letters (a, b, c, d), italicized human gene symbols (HUGO standard)
 - Exact ROUND_HALF_UP formatting from unrounded raw data (zero banker's rounding bugs)
 - pdf.fonttype = 42 (TrueType embedded, 0 Type 3 fonts verified via pdffonts)
@@ -23,12 +23,12 @@ import numpy as np
 import pandas as pd
 from lifelines import KaplanMeierFitter
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-RES_DIR = BASE_DIR / "results"
+BASE_DIR = Path(__file__).resolve().parents[2]
+RES_DIR = BASE_DIR / "_WORK/03_results"
 RIN_DIR = RES_DIR / "r_inputs"
-FIG_DIR = BASE_DIR / "figures"
-PREV_DIR = FIG_DIR / "previews"
-MASTER_FIG_DIR = FIG_DIR / "main"
+FIG_DIR = BASE_DIR / "_WORK/04_figures"
+PREV_DIR = BASE_DIR / "_WORK/fig_preview_v40"
+MASTER_FIG_DIR = BASE_DIR / "SUBMISSION/00_/Figure"
 for d in (FIG_DIR, PREV_DIR, MASTER_FIG_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
@@ -138,7 +138,7 @@ def save_dual(fig, name: str, is_main: bool = True) -> None:
     pdf_out = FIG_DIR / f"{name}.pdf"
     png_out = PREV_DIR / f"{name}.png"
     fig.savefig(pdf_out, format="pdf")
-    fig.savefig(png_out, format="png", dpi=260)
+    fig.savefig(png_out, format="png", dpi=300)
     if is_main:
         shutil.copy2(pdf_out, MASTER_FIG_DIR / f"{name}.pdf")
     plt.close(fig)
@@ -191,15 +191,16 @@ def make_figure_1() -> None:
         for j in range(len(MODS_6)):
             v = mat[i, j]
             txt_c = "white" if v >= 42 else "#111111"
+            is_sig = cell_strs[i][j].endswith(("*", "†"))
             axA.text(j, i, cell_strs[i][j], ha="center", va="center", color=txt_c, fontsize=6.5,
-                     fontweight="bold" if v >= 30 else "normal")
+                     fontweight="bold" if is_sig else "normal")
     cbar = fig.colorbar(im, ax=axA, fraction=0.024, pad=0.02)
     cbar.set_label("Prevalence (%)", fontsize=6.6)
     cbar.ax.tick_params(labelsize=6.3)
-    panel_title(axA, "a", "MSK-IMPACT-50K driver × co-mutation modifier landscape (MSS, N = 44,946)")
+    panel_title(axA, "a", "MSK-IMPACT-50K driver × co-mutation modifier landscape (non-hypermutated, N = 44,946)")
     axA.text(
         0.0, -0.18,
-        "*Enriched (OR > 1.25) and †depleted (OR < 0.75) versus driver-negative tumors (two-sided Fisher P < 0.001).",
+        "Bold cells: *enriched (OR > 1.25) or †depleted (OR < 0.75) vs driver-negative tumors (two-sided Fisher P < 0.001).",
         transform=axA.transAxes, fontsize=6.1, color="#444444"
     )
 
@@ -277,9 +278,9 @@ def make_figure_1() -> None:
     axC.set_yticklabels([f"{DRV_MATH[d]} + {MOD_MATH[m]}" for d, m in pairs_ea], fontsize=6.1)
     axC.set_xlim(0, 100)
     axC.set_xticks([0, 20, 40, 60, 80])
-    axC.set_xlabel("Co-alteration prevalence (%)")
+    axC.set_xlabel("Crude co-alteration prevalence (%)")
     axC.legend(loc="upper right", bbox_to_anchor=(1.02, 1.0), fontsize=5.5, handletextpad=0.3, frameon=True, facecolor="white", framealpha=0.96, edgecolor="#DDDDDD")
-    panel_title(axC, "c", "East Asian vs Western divergence")
+    panel_title(axC, "c", "East Asian vs Western (crude)")
 
     save_dual(fig, "Figure_1", is_main=True)
 
@@ -306,7 +307,7 @@ def make_figure_2() -> None:
     clean_ax(axA)
     mods_ord = ["TP53", "CDKN2A", "KEAP1", "STK11", "MDM2", "WGD"]
     y_base = np.arange(len(mods_ord))[::-1] * 1.18
-    axA.axvline(0.0, color="#444444", ls="--", lw=0.8)
+    axA.plot([0.0, 0.0], [-0.65, y_base[0] + 0.48], color="#444444", ls="--", lw=0.8, zorder=1)
     series = [
         (p_all, f"All 1:1 (n = {p_all['n_pairs']:,})", NAVY, "o", +0.26),
         (p_unq, f"Unique 1P–1M (n = {p_unq['n_pairs']:,})", TEAL, "s", 0.0),
@@ -323,18 +324,20 @@ def make_figure_2() -> None:
                 rd_s = rhu_signed(d["rd_pp"], 2)
                 tag = f"{rd_s} pp (q = {rhu(qv, 4)})" if qv is not None else f"{rd_s} pp*"
                 axA.text(
-                    d["rd_ci_hi"] + 0.25, y + 0.05, tag, va="center", ha="left",
-                    fontsize=6.0, color=NAVY,
+                    d["rd_ci_hi"] + 0.18, y + 0.05, tag, va="center", ha="left",
+                    fontsize=5.8, color=NAVY,
                     fontweight="bold" if (qv is not None and qv < 0.05) or m == "WGD" else "normal"
                 )
     axA.axhline(y_base[-1] + 0.58, color="#BBBBBB", ls=":", lw=0.7)
     axA.set_yticks(y_base)
     axA.set_yticklabels([MOD_MATH_BOLD[m] + ("*" if m == "WGD" else "") for m in mods_ord], fontsize=6.7)
-    axA.set_xlim(-2.2, 17.5)
+    axA.set_xlim(-1.8, 10.5)
+    axA.set_ylim(-0.65, y_base[0] + 1.55)
+    axA.set_xticks([-2, 0, 2, 4, 6, 8, 10])
     axA.set_xlabel("Paired RD: metastasis − primary (pp, 95% CI)")
     axA.legend(
-        loc="center right", bbox_to_anchor=(1.0, 0.40), fontsize=6.0,
-        frameon=True, facecolor="white", framealpha=0.96, edgecolor="#DDDDDD", handletextpad=0.3
+        loc="upper left", bbox_to_anchor=(-0.01, 1.01), ncol=2, fontsize=5.35,
+        columnspacing=0.6, handletextpad=0.25, frameon=False
     )
     panel_title(axA, "a", "Same-patient 1:1 paired divergence (undated)")
     axA.text(
@@ -367,11 +370,11 @@ def make_figure_2() -> None:
     axB.set_yticks(y_b)
     axB.set_yticklabels([MOD_MATH_BOLD[m] + ("*" if m == "WGD" else "") for m in mods_ord], fontsize=6.7)
     axB.set_xlim(0, 495)
-    axB.set_xlabel(f"Discordant pairs (n of N = {p_all['n_pairs']:,})")
+    axB.set_xlabel(f"Discordant pairs (n; 5 genes N = {p_all['n_pairs']:,}, WGD* n = {p_all['by_modifier']['WGD']['n_eval']:,})")
     axB.legend(loc="center right", bbox_to_anchor=(0.99, 0.56), fontsize=6.0)
     panel_title(axB, "b", "Discordant counts (exact McNemar)")
 
-    # Panel c (bottom full-width): Unconditioned Bidirectional Driver Concordance
+    # Panel c (bottom full-width): Bidirectional Positive Agreement for Actionable Drivers
     axC = fig.add_subplot(gs[1, :])
     clean_ax(axC)
     dc = p_all["driver_concordance"]
@@ -395,9 +398,9 @@ def make_figure_2() -> None:
     axC.set_yticklabels([DRV_MATH_BOLD[d] for d in drv_ord], fontsize=6.7)
     axC.set_xlim(22, 140)
     axC.set_xticks([30, 50, 70, 90, 100])
-    axC.set_xlabel("Unconditioned bidirectional concordance (%, Wilson 95% CI)")
+    axC.set_xlabel("Bidirectional positive agreement (%, Wilson 95% CI)")
     axC.legend(loc="upper left", bbox_to_anchor=(0.01, 0.99), fontsize=6.3)
-    panel_title(axC, "c", "Unconditioned bidirectional actionable driver concordance (zero union conditioning)")
+    panel_title(axC, "c", "Bidirectional positive agreement for actionable drivers")
     sc = p_all["driver_subtype_concordance"]
     ex14_mp = rhu_pct(sc["MET_ex14"]["met_given_prim_k"], sc["MET_ex14"]["prim_pos"], 1)
     ex14_pm = rhu_pct(sc["MET_ex14"]["prim_given_met_k"], sc["MET_ex14"]["met_pos"], 1)
@@ -405,8 +408,8 @@ def make_figure_2() -> None:
     amp_pm = rhu_pct(sc["MET_amp"]["prim_given_met_k"], sc["MET_amp"]["met_pos"], 1)
     axC.text(
         0.0, -0.23,
-        rf"$\mathit{{MET}}$ subtype decomposition: canonical exon 14 skipping {ex14_mp}% / {ex14_pm}% vs focal amplification {amp_mp}% / {amp_pm}%.",
-        transform=axC.transAxes, fontsize=6.1, color="#444444"
+        rf"$\mathit{{MET}}$ breakdown: ex14 skipping {ex14_mp}%/{ex14_pm}% (15/19), +2 amp {amp_mp}%/{amp_pm}% (8/21, 8/27), fusion 1/1 (2 dual-pos. met).",
+        transform=axC.transAxes, fontsize=5.9, color="#444444"
     )
 
     save_dual(fig, "Figure_2", is_main=True)
@@ -460,8 +463,8 @@ def make_figure_3() -> None:
         else:
             for d_obj, col, mk, dy, lbl in [
                 (m_base, NAVY, "o", +0.25, f"Base LT (n = {surv['cox_5mod_diag_lt']['n']:,})"),
-                (m_tvpn, RED, "s", 0.0, "TV Prev/New"),
-                (m_tvnu, TEAL, "^", -0.25, f"New-user (n = {txi['tv_strict_newuser_5mod_lt']['n_patients']:,})"),
+                (m_tvpn, RED, "s", 0.0, "TV Prev/Init"),
+                (m_tvnu, TEAL, "^", -0.25, f"Excl. prev. (n = {txi['tv_strict_newuser_5mod_lt']['n_patients']:,})"),
             ]:
                 v = d_obj[k]
                 axA.plot([v["ci_lo"], v["ci_hi"]], [y + dy, y + dy], color=col, lw=1.05, zorder=2)
@@ -485,7 +488,7 @@ def make_figure_3() -> None:
     pw = txi["piecewise_ph_diag_lt"]
     axA.text(
         0.0, -0.22,
-        f"*Exact-specimen WGD. Labels: Base / New-user aHR. ≥2 Mod: ≤24m {rhu(pw['0_24m']['terms']['mod_2p']['hr'], 2)} vs >24m {rhu(pw['gt24m']['terms']['mod_2p']['hr'], 2)}.",
+        f"*Exact-specimen WGD. Labels: Base / Excl.-prev. aHR. ≥2 Mod: ≤24m {rhu(pw['0_24m']['terms']['mod_2p']['hr'], 2)} vs >24m {rhu(pw['gt24m']['terms']['mod_2p']['hr'], 2)}.",
         transform=axA.transAxes, fontsize=5.6, color="#444444"
     )
 
@@ -525,12 +528,12 @@ def make_figure_3() -> None:
     axB.set_xlim(0, 48); axB.set_ylim(0, 1.02)
     axB.set_xticks([0, 12, 24, 36, 48])
     axB.set_xlabel("Duration (months; solid = cumul., dash = 1st-course)")
-    axB.set_ylabel("Proportion remaining on therapy")
+    axB.set_ylabel("Probability duration exceeds t")
     axB.legend(loc="upper right", fontsize=5.6, handletextpad=0.3)
     c_hr = ttd_pn["new_user_metastatic"]["cox_ttd_2plus_vs_0"]
     fc_hr = ttd_pn["new_user_metastatic_fc60"]["cox_ttd_2plus_vs_0"]
     box_txt = (
-        f"Met new users (n = {len(sub_nu_met)}):\n"
+        f"Met initiators (n = {len(sub_nu_met)}):\n"
         f"Cumul. aHR {rhu(c_hr['hr'], 2)} ({rhu(c_hr['ci_lo'], 2)}–{rhu(c_hr['ci_hi'], 2)}), P = {rhu(c_hr['p'], 3)}\n"
         f"1st-course 60d aHR {rhu(fc_hr['hr'], 2)} (P = {rhu(fc_hr['p'], 3)})"
     )
@@ -538,7 +541,7 @@ def make_figure_3() -> None:
         0.98, 0.72, box_txt, transform=axB.transAxes, ha="right", va="top", fontsize=5.6,
         bbox=dict(boxstyle="round,pad=0.25", facecolor="#F8F9F9", edgecolor="#CCCCCC", lw=0.6)
     )
-    panel_title(axB, "b", "Metastatic new-user duration")
+    panel_title(axB, "b", "Metastatic initiator duration")
 
     # Panel c (bottom-left): Observational Interaction Audit
     axC = fig.add_subplot(gs[1, 0])
@@ -546,12 +549,12 @@ def make_figure_3() -> None:
     kras_i = txi["driver_specific_newuser_interactions"]["KRAS_G12C"]["terms"]["tx_x_anymod"]
     braf_i = txi["driver_specific_newuser_interactions"]["BRAF_V600E"]["terms"]["tx_x_anymod"]
     int_items = [
-        (f"Full cohort (n = {txi['tv_prev_new_tier_int_lt']['n_patients']:,})\nNew-user Tx × ≥2 Mod", txi["tv_prev_new_tier_int_lt"]["terms"]["new_x_mod2p"], TEAL),
+        (f"Full cohort (n = {txi['tv_prev_new_tier_int_lt']['n_patients']:,})\nInitiator Tx × ≥2 Mod", txi["tv_prev_new_tier_int_lt"]["terms"]["new_x_mod2p"], TEAL),
         (f"Full cohort (n = {txi['tv_prev_new_tier_int_lt']['n_patients']:,})\nPrevalent Tx × ≥2 Mod", txi["tv_prev_new_tier_int_lt"]["terms"]["prev_x_mod2p"], SLATE),
-        (f"Strict new-user (n = {txi['tv_strict_newuser_tier_int_lt']['n_patients']:,})\nNew-user Tx × ≥2 Mod", txi["tv_strict_newuser_tier_int_lt"]["terms"]["new_x_mod2p"], TEAL),
-        (f"Met new-user (n = {txi['tv_met_strict_newuser_tier_lt']['n_patients']:,})\nNew-user Tx × ≥2 Mod", txi["tv_met_strict_newuser_tier_lt"]["terms"]["new_x_mod2p"], NAVY),
-        (rf"$\mathit{{KRAS}}$ G12C (n = {txi['driver_specific_newuser_interactions']['KRAS_G12C']['n_new_user_cohort']:,})" + "\nNew-user Tx × Any Mod", kras_i, AMBER),
-        (rf"$\mathit{{BRAF}}$ V600E (n = {txi['driver_specific_newuser_interactions']['BRAF_V600E']['n_new_user_cohort']})" + "\nNew-user Tx × Any Mod", braf_i, PURPLE),
+        (f"Excl. prev. (n = {txi['tv_strict_newuser_tier_int_lt']['n_patients']:,})\nInitiator Tx × ≥2 Mod", txi["tv_strict_newuser_tier_int_lt"]["terms"]["new_x_mod2p"], TEAL),
+        (f"Met excl. prev. (n = {txi['tv_met_strict_newuser_tier_lt']['n_patients']:,})\nInitiator Tx × ≥2 Mod", txi["tv_met_strict_newuser_tier_lt"]["terms"]["new_x_mod2p"], NAVY),
+        (rf"$\mathit{{KRAS}}$ G12C (n = {txi['driver_specific_newuser_interactions']['KRAS_G12C']['n_new_user_cohort']:,})" + "\nInitiator Tx × Any Mod", kras_i, AMBER),
+        (rf"$\mathit{{BRAF}}$ V600E (n = {txi['driver_specific_newuser_interactions']['BRAF_V600E']['n_new_user_cohort']})" + "\nInitiator Tx × Any Mod", braf_i, PURPLE),
     ]
     y_c = np.arange(len(int_items))[::-1]
     axC.axvline(1.0, color="#333333", ls="--", lw=0.8)
@@ -577,7 +580,7 @@ def make_figure_3() -> None:
     panel_title(axC, "c", "Observational Tx × modifier audit")
     axC.text(
         0.0, -0.25,
-        f"Main-effect new-user Tx aHR {rhu(tx_main_hr, 2)} (confounding by indication).",
+        f"Main-effect initiator Tx aHR {rhu(tx_main_hr, 2)} (confounding by indication).",
         transform=axC.transAxes, fontsize=5.6, color="#444444"
     )
 
@@ -592,16 +595,16 @@ def make_figure_3() -> None:
          ext["Pooled_5NonMSK_Driver"]["within_lineage_cal"]["slope"],
          ext["Pooled_5NonMSK_Driver"]["within_lineage_cal"]["ci_lo"],
          ext["Pooled_5NonMSK_Driver"]["within_lineage_cal"]["ci_hi"], TEAL),
-        (f"TCGA-32 Driver+\n(n = {ext['TCGA_Driver']['n']:,})",
+        (f"TCGA-32 unstrat.\n(Driver+, n = {ext['TCGA_Driver']['n']:,})",
          ext["TCGA_Driver"]["cal_slope"], ext["TCGA_Driver"]["cal_slope_ci_lo"],
          ext["TCGA_Driver"]["cal_slope_ci_hi"], NAVY),
         (f"POG570 descriptive\n(n = {ext['POG570_Driver']['n']:,})",
          ext["POG570_Driver"]["cal_slope"], ext["POG570_Driver"]["cal_slope_ci_lo"],
          ext["POG570_Driver"]["cal_slope_ci_hi"], AMBER),
-        (f"OncoSG LUAD\n(all MSS, n = {ext['OncoSG_LUAD_All']['n']:,})",
+        (f"OncoSG LUAD\n(sec. all-comer, n = {ext['OncoSG_LUAD_All']['n']:,})",
          ext["OncoSG_LUAD_All"]["cal_slope"], ext["OncoSG_LUAD_All"]["cal_slope_ci_lo"],
          ext["OncoSG_LUAD_All"]["cal_slope_ci_hi"], PURPLE),
-        (rf"DFCI Mel all / $\mathit{{BRAF}}$+" + f"\n(n = {ext['DFCI_Mel_All']['n']}; n = {ext['DFCI_Mel_BRAF']['n']} slope {rhu(ext['DFCI_Mel_BRAF']['cal_slope'], 2)})",
+        (f"DFCI Mel\n(sec. all-comer, n = {ext['DFCI_Mel_All']['n']})",
          ext["DFCI_Mel_All"]["cal_slope"], ext["DFCI_Mel_All"]["cal_slope_ci_lo"],
          ext["DFCI_Mel_All"]["cal_slope_ci_hi"], RED),
     ]
@@ -661,7 +664,7 @@ def make_figure_s1() -> None:
             vo = go[m]
             ax.plot([vo["ci_lo"], vo["ci_hi"]], [y_g[i] - 0.16, y_g[i] - 0.16], color=RED, lw=1.4, zorder=2)
             ax.scatter([vo["or"]], [y_g[i] - 0.16], color=RED, marker="s", s=22, zorder=3,
-                       label=f"China OrigiMed MSS (n = {vo['n']:,})" if i == 1 else None)
+                       label=f"China OrigiMed non-HM (n = {vo['n']:,})" if i == 1 else None)
             ax.text(
                 2.42, y_g[i] - 0.16,
                 f"OrigiMed: {rhu(vo['or'], 2)} ({rhu(vo['ci_lo'], 2)}–{rhu(vo['ci_hi'], 2)})",
@@ -745,8 +748,8 @@ def make_figure_s2() -> None:
     axB.plot(th, [g["treat_all"] for g in cu_m["dca_grid"]], color="#999999", ls="--", lw=0.95, label="Treat all (MSK-CHORD)")
     axB.plot(th, [g["driver_only_model"] for g in cu_m["dca_grid"]], color=NAVY, ls="-.", lw=1.3, label="MSK-CHORD driver-only")
     axB.plot(th, [g["driver_plus_modifiers"] for g in cu_m["dca_grid"]], color=RED, lw=1.6, label=f"MSK-CHORD + 5 Mod (ΔAUROC +{rhu(cu_m['delta_auroc'], 3)})")
-    axB.plot(th, [g["driver_only_model"] for g in cu_e["dca_grid"]], color=TEAL, ls=":", lw=1.3, label="Non-MSK external base")
-    axB.plot(th, [g["driver_plus_modifiers"] for g in cu_e["dca_grid"]], color=AMBER, lw=1.55, label=f"Non-MSK external + frozen score (ΔAUROC +{rhu(cu_e['delta_auroc'], 3)})")
+    axB.plot(th, [g["driver_only_model"] for g in cu_e["dca_grid"]], color=TEAL, ls=":", lw=1.3, label="Non-MSK external base (incl. driver)")
+    axB.plot(th, [g["driver_plus_modifiers"] for g in cu_e["dca_grid"]], color=AMBER, lw=1.55, label=f"Non-MSK external + frozen score (ΔAUROC {rhu_signed(cu_e['delta_auroc'], 3)})")
     axB.axhline(0.0, color="#222222", lw=0.7)
     axB.set_xlim(15, 60); axB.set_ylim(-0.02, 0.36)
     axB.set_xlabel("24-month mortality risk threshold (%)")
@@ -758,7 +761,7 @@ def make_figure_s2() -> None:
 
 
 def main() -> None:
-    print("Building final Print-Scale (<=180mm) Publication Vector Figures...")
+    print("Building final Print-Scale (<=180mm) Nature Portfolio Vector Figures...")
     for legacy in ("Figure_4.pdf", "Figure_5.pdf"):
         p_leg = MASTER_FIG_DIR / legacy
         if p_leg.exists():
