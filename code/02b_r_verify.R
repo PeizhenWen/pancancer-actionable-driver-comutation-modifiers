@@ -179,7 +179,7 @@ tv_df$lineage <- factor(tv_df$lineage)
 tv_df$primary_driver <- factor(tv_df$primary_driver)
 fit_tv_lt <- coxph(Surv(tstart_d, tstop_d, event) ~ mod_1 + mod_2p + tx_tv + tx_x_mod1 + tx_x_mod2p + is_male + is_met_clean + lineage + primary_driver, data = tv_df)
 
-# v3.2 Prevalent vs New-User Time-Varying Cox models
+# Prevalent vs New-User Time-Varying Cox models
 fit_tv_5m_pn <- coxph(Surv(tstart_d, tstop_d, event) ~ mod_TP53 + mod_STK11 + mod_KEAP1 + mod_CDKN2A + mod_MDM2 + tx_prev + tx_new + is_male + is_met_clean + lineage + primary_driver, data = tv_df)
 fit_tv_tier_pn <- coxph(Surv(tstart_d, tstop_d, event) ~ mod_1 + mod_2p + tx_prev + tx_new + prev_x_mod1 + prev_x_mod2p + new_x_mod1 + new_x_mod2p + is_male + is_met_clean + lineage + primary_driver, data = tv_df)
 

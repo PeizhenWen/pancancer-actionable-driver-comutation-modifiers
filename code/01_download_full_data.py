@@ -66,7 +66,7 @@ DATAHUB_RAW = "https://raw.githubusercontent.com/cBioPortal/datahub/master/publi
 CBIO_API = "https://www.cbioportal.org/api"
 
 S = requests.Session()
-S.headers.update({"User-Agent": "Article63-PanCancer-DataDownloader/1.0"})
+S.headers.update({"User-Agent": "PanCancer-DriverModifiers-DataDownloader/1.0"})
 
 DRIVER_GENES = ["KRAS", "BRAF", "ERBB2", "MET", "FGFR2", "FGFR3", "RET", "ALK"]
 MODIFIER_GENES = ["TP53", "STK11", "KEAP1", "CDKN2A", "MDM2"]
