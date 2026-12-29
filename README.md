@@ -1,4 +1,4 @@
-# Co-mutation modifiers of actionable drivers, anatomical site divergence, and survival across 78,629 patients
+# Survival and Time on Targeted Therapy by Co-alteration Burden in Cancers with Actionable Drivers
 
 Reproducible Python and R 4.5.3 multi-cohort clinical-genomic analysis, cross-cohort overlap deduplication (78,629 unique patients after removing 19,567 shared MSK-IMPACT-50K/MSK-CHORD patients and 801 shared TCGA/PCAWG donors), lineage-standardized East Asian versus Western co-mutation contrasts, undated exact-cancer-type 1:1 primary-versus-metastasis divergence auditing, diagnosis-anchored left-truncated Cox survival modeling, Fine-Gray competing-risks targeted-therapy decomposition, dual-engine parity verification (42/42 Python-R checks), figure-generation scripts, and aggregate summary outputs accompanying the study above.
 
